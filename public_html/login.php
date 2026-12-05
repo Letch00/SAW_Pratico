@@ -14,11 +14,12 @@ if ($ligacao->connect_error) {
 }
 
 $erro = "";
+$email = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $email = trim($_POST["email"]);
-    $password = $_POST["password"];
+    $email = trim($_POST["email"] ?? "");
+    $password = $_POST["password"] ?? "";
 
     if ($email == "" || $password == "") {
 
@@ -46,6 +47,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $password,
                 $utilizador["password"]
             )) {
+
+                session_regenerate_id(true);
 
                 $_SESSION["user_id"] = $utilizador["id"];
                 $_SESSION["name"] = $utilizador["name"];
@@ -82,84 +85,103 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 $ligacao->close();
 
 ?>
-
 <!DOCTYPE html>
 <html lang="pt-PT">
 
 <head>
-
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Iniciar sessão - Stand Automóvel</title>
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>Login - Stand Automóvel</title>
-
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/style.css">
 </head>
 
 <body>
 
-    <h1>Iniciar sessão</h1>
+    <!-- ============ NAVBAR ============ -->
+    <header>
+        <nav class="ah-nav" aria-label="Principal">
+            <div class="container">
+                <a class="ah-brand" href="index.php" aria-label="Início">
+                    <span class="ah-brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                    </span>
+                    <span>Stand<b>Auto</b></span>
+                </a>
 
-    <?php if ($erro != ""): ?>
+                <div class="ah-nav-cta">
+                    <a href="index.php" class="btn btn-ghost btn-sm">Voltar ao início</a>
+                </div>
+            </div>
+        </nav>
+    </header>
 
-        <p>
-            <?php echo htmlspecialchars($erro); ?>
-        </p>
+    <!-- ============ LOGIN ============ -->
+    <main>
+        <section class="ah-hero">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-md-8 col-lg-5">
 
-    <?php endif; ?>
+                        <div class="ah-booking">
 
-    <form method="POST">
+                            <span class="ah-eyebrow">Área de cliente</span>
+                            <h1 class="ah-section-title mb-4" style="font-size:2.2rem">Iniciar sessão</h1>
 
-        <label for="email">
-            Email:
-        </label>
+                            <?php if ($erro != ""): ?>
+                                <div class="ah-error show mb-3" role="alert">
+                                    <?php echo htmlspecialchars($erro); ?>
+                                </div>
+                            <?php endif; ?>
 
-        <br>
+                            <form method="POST" action="login.php">
 
-        <input
-            type="email"
-            id="email"
-            name="email"
-            required
-        >
+                                <div class="ah-form-group">
+                                    <label for="email">Email</label>
+                                    <input
+                                        class="ah-form-control<?php echo $erro != "" ? " invalid" : ""; ?>"
+                                        type="email"
+                                        id="email"
+                                        name="email"
+                                        value="<?php echo htmlspecialchars($email); ?>"
+                                        placeholder="o.seu@email.com"
+                                        autocomplete="email"
+                                        required
+                                    >
+                                </div>
 
-        <br><br>
+                                <div class="ah-form-group">
+                                    <label for="password">Password</label>
+                                    <input
+                                        class="ah-form-control<?php echo $erro != "" ? " invalid" : ""; ?>"
+                                        type="password"
+                                        id="password"
+                                        name="password"
+                                        placeholder="••••••••"
+                                        autocomplete="current-password"
+                                        required
+                                    >
+                                </div>
 
-        <label for="password">
-            Password:
-        </label>
+                                <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
 
-        <br>
+                            </form>
 
-        <input
-            type="password"
-            id="password"
-            name="password"
-            required
-        >
+                            <hr class="my-4" style="border-color: var(--ah-line); opacity: 1;">
 
-        <br><br>
+                            <a href="register.php" class="btn btn-ghost w-100">Não tem conta? Registe-se</a>
 
-        <button type="submit">
-            Entrar
-        </button>
+                        </div>
 
-    </form>
-
-    <br>
-
-    <a href="register.php">
-        Criar uma conta
-    </a>
-
-    <br>
-
-    <a href="index.php">
-        Voltar
-    </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
 
 </body>
 
