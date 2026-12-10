@@ -154,21 +154,28 @@ $ligacao->close();
                                     >
                                 </div>
 
-                                <div class="ah-form-group">
+                                                                <div class="ah-form-group">
                                     <label for="password">Password</label>
                                     <input
                                         class="ah-form-control<?php echo $erro != "" ? " invalid" : ""; ?>"
                                         type="password"
                                         id="password"
                                         name="password"
-                                        placeholder="••••••••"
+                                        placeholder="Password"
                                         autocomplete="current-password"
                                         required
                                     >
                                 </div>
 
-                                <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
+                                <div class="d-flex justify-content-between align-items-center mb-4" style="gap:1rem;flex-wrap:wrap">
+                                    <label style="display:flex;align-items:center;gap:.5rem;margin:0;cursor:pointer;color:var(--ah-silver);font-size:.95rem">
+                                        <input type="checkbox" name="remember" value="1" style="width:1.05rem;height:1.05rem;accent-color:var(--ah-blue)">
+                                        Lembrar-me
+                                    </label>
+                                    <a href="forgotPassword.php" style="font-size:.95rem">Esqueceu a password?</a>
+                                </div>
 
+                                <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
                             </form>
 
                             <hr class="my-4" style="border-color: var(--ah-line); opacity: 1;">

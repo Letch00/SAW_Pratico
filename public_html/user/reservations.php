@@ -1,0 +1,151 @@
+<?php
+
+session_start();
+
+if (!isset($_SESSION["user_id"])) {
+    header("Location: ../login.php");
+    exit;
+}
+
+$nome = $_SESSION["name"] ?? "Cliente";
+
+$reservas = [
+    [
+        "id" => 1,
+        "brand" => "Tesla",
+        "model" => "Model 3 Long Range",
+        "photo" => "../assets/images/car-01.jpg",
+        "data" => "2026-12-12",
+        "hora" => "10:00",
+        "estado" => "confirmada",
+    ],
+    [
+        "id" => 2,
+        "brand" => "BMW",
+        "model" => "X5 xDrive40i",
+        "photo" => "../assets/images/car-02.jpg",
+        "data" => "2026-12-18",
+        "hora" => "15:00",
+        "estado" => "pendente",
+    ],
+    [
+        "id" => 3,
+        "brand" => "Mercedes-Benz",
+        "model" => "C 300",
+        "photo" => "../assets/images/car-04.jpg",
+        "data" => "2026-11-20",
+        "hora" => "11:00",
+        "estado" => "concluida",
+    ],
+];
+
+?>
+<!DOCTYPE html>
+<html lang="pt-PT">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>As minhas reservas - Stand Automóvel</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/bootstrap.min.css">
+    <link rel="stylesheet" href="../assets/style.css">
+</head>
+
+<body>
+
+    <header>
+        <nav class="ah-nav" aria-label="Principal">
+            <div class="container">
+                <a class="ah-brand" href="../index.php" aria-label="Início">
+                    <span class="ah-brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                    </span>
+                    <span>Stand<b>Auto</b></span>
+                </a>
+
+                <ul class="ah-nav-links ah-nav-desktop" role="list">
+                    <li><a href="../index.php">Início</a></li>
+                    <li><a href="vehicles.php">Veículos</a></li>
+                    <li><a href="reservations.php" class="active">As minhas reservas</a></li>
+                    <li><a href="profile.php">Perfil</a></li>
+                </ul>
+
+                <div class="ah-nav-cta ah-nav-desktop">
+                    <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <section class="ah-section">
+            <div class="container">
+
+                <div class="ah-section-head mb-4">
+                    <span class="ah-eyebrow">Área de cliente</span>
+                    <h1 class="ah-section-title">As minhas reservas</h1>
+                    <p class="ah-section-sub">Histórico de test drives marcados por <?php echo htmlspecialchars($nome); ?>.</p>
+                </div>
+
+                <?php if (count($reservas) === 0): ?>
+                    <div class="ah-booking">
+                        <p class="mb-3" style="color: var(--ah-muted);">Ainda não tem reservas de test drive.</p>
+                        <a href="vehicles.php" class="btn btn-ah">Ver veículos</a>
+                    </div>
+                <?php else: ?>
+
+                    <div class="row g-4">
+                        <?php foreach ($reservas as $r): ?>
+                            <div class="col-md-6 col-lg-4">
+                                <div class="ah-booking h-100">
+                                    <div class="d-flex gap-3 align-items-start mb-3">
+                                        <img
+                                            src="<?php echo htmlspecialchars($r["photo"]); ?>"
+                                            alt=""
+                                            width="88"
+                                            height="66"
+                                            style="object-fit:cover;border-radius:10px;flex-shrink:0"
+                                        >
+                                        <div>
+                                            <h2 style="font-size:1.15rem;margin:0 0 .35rem">
+                                                <?php echo htmlspecialchars($r["brand"] . " " . $r["model"]); ?>
+                                            </h2>
+                                            <?php
+                                            $badgeClass = "new";
+                                            $label = "Confirmada";
+                                            if ($r["estado"] === "pendente") {
+                                                $badgeClass = "electric";
+                                                $label = "Pendente";
+                                            } elseif ($r["estado"] === "concluida") {
+                                                $badgeClass = "";
+                                                $label = "Concluída";
+                                            }
+                                            ?>
+                                            <span class="ah-badge <?php echo $badgeClass; ?>" style="position:static;display:inline-block">
+                                                <?php echo $label; ?>
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div class="ah-spec-row" style="margin:0">
+                                        <span class="ah-spec">Data: <?php echo htmlspecialchars($r["data"]); ?></span>
+                                        <span class="ah-spec">Hora: <?php echo htmlspecialchars($r["hora"]); ?></span>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+        </section>
+    </main>
+
+</body>
+
+</html>
