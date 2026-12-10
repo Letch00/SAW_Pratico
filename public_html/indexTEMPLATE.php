@@ -1,5 +1,5 @@
 <?php
-
+require __DIR__ . "/../config/validate.php";
 $ligacao = new mysqli(
   "localhost",
   "root",

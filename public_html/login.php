@@ -1,84 +1,99 @@
 <?php
 
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path"     => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
-$ligacao = new mysqli(
-    "localhost",
-    "root",
-    "",
-    "stand_automovel"
-);
+require __DIR__ . "/../config/database.php";
+require __DIR__ . "/../config/validate.php";
 
-if ($ligacao->connect_error) {
-    die("Erro na ligação à base de dados.");
-}
+$maxTentativas = 5;
+$minutosBloqueio = 1;
 
 $erro = "";
 $email = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $email = trim($_POST["email"] ?? "");
-    $password = $_POST["password"] ?? "";
+    $email = lerEmail(INPUT_POST, "email");
+    $password = lerBruto(INPUT_POST, "password");
 
     if ($email == "" || $password == "") {
 
         $erro = "Preencha todos os campos.";
 
+    } elseif (!emailValido($email) || strlen($password) > 72) {
+
+        $erro = "Email ou password incorretos.";
+
     } else {
 
-        $sql = "
-            SELECT id, name, email, password, role
+        $stmt = $ligacao->prepare("
+            SELECT id, name, password, role, login_attempts, locked_until
             FROM users
             WHERE email = ?
-        ";
-
-        $stmt = $ligacao->prepare($sql);
+        ");
         $stmt->bind_param("s", $email);
         $stmt->execute();
+        $utilizador = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
 
-        $resultado = $stmt->get_result();
+        $agora = date("Y-m-d H:i:s");
 
-        if ($resultado->num_rows == 1) {
+        if ($utilizador && $utilizador["locked_until"] !== null && $utilizador["locked_until"] > $agora) {
 
-            $utilizador = $resultado->fetch_assoc();
+            // Conta bloqueada: mensagem igual à dos outros erros
+            $erro = "Email ou password incorretos. Se falhou várias vezes, aguarde 15 minutos.";
 
-            if (password_verify(
-                $password,
-                $utilizador["password"]
-            )) {
+        } elseif ($utilizador && password_verify($password, $utilizador["password"])) {
 
-                session_regenerate_id(true);
+            $stmt = $ligacao->prepare("UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?");
+            $stmt->bind_param("i", $utilizador["id"]);
+            $stmt->execute();
+            $stmt->close();
 
-                $_SESSION["user_id"] = $utilizador["id"];
-                $_SESSION["name"] = $utilizador["name"];
-                $_SESSION["role"] = $utilizador["role"];
+            session_regenerate_id(true);
 
-                if ($utilizador["role"] == "admin") {
+            $_SESSION["user_id"] = (int) $utilizador["id"];
+            $_SESSION["name"] = $utilizador["name"];
+            $_SESSION["role"] = $utilizador["role"];
+            $_SESSION["ip"] = $_SERVER["REMOTE_ADDR"];
+            $_SESSION["agent"] = $_SERVER["HTTP_USER_AGENT"] ?? "";
 
-                    header("Location: admin/index.php");
-
-                } else {
-
-                    header("Location: user/profile.php");
-
-                }
-
-                exit;
-
+            if ($utilizador["role"] == "admin") {
+                header("Location: admin/index.php");
             } else {
-
-                $erro = "Email ou password incorretos.";
-
+                header("Location: user/profile.php");
             }
+
+            exit;
 
         } else {
 
-            $erro = "Email ou password incorretos.";
+            usleep(500000); // abranda ataques de força bruta
 
+            if ($utilizador) {
+
+                $tentativas = $utilizador["login_attempts"] + 1;
+                $bloqueadoAte = null;
+
+                if ($tentativas >= $maxTentativas) {
+                    $bloqueadoAte = date("Y-m-d H:i:s", time() + $minutosBloqueio * 60);
+                    $tentativas = 0;
+                }
+
+                $stmt = $ligacao->prepare("UPDATE users SET login_attempts = ?, locked_until = ? WHERE id = ?");
+                $stmt->bind_param("isi", $tentativas, $bloqueadoAte, $utilizador["id"]);
+                $stmt->execute();
+                $stmt->close();
+            }
+
+            $erro = "Email ou password incorretos. Se falhou várias vezes, aguarde 15 minutos.";
         }
-
-        $stmt->close();
     }
 }
 
@@ -138,7 +153,7 @@ $ligacao->close();
                                 </div>
                             <?php endif; ?>
 
-                            <form method="POST" action="login.php">
+                            <form method="POST" action="login.php" novalidate>
 
                                 <div class="ah-form-group">
                                     <label for="email">Email</label>
@@ -150,32 +165,23 @@ $ligacao->close();
                                         value="<?php echo htmlspecialchars($email); ?>"
                                         placeholder="o.seu@email.com"
                                         autocomplete="email"
-                                        required
                                     >
                                 </div>
 
-                                                                <div class="ah-form-group">
+                                <div class="ah-form-group">
                                     <label for="password">Password</label>
                                     <input
                                         class="ah-form-control<?php echo $erro != "" ? " invalid" : ""; ?>"
                                         type="password"
                                         id="password"
                                         name="password"
-                                        placeholder="Password"
+                                        placeholder="••••••••"
                                         autocomplete="current-password"
-                                        required
                                     >
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-center mb-4" style="gap:1rem;flex-wrap:wrap">
-                                    <label style="display:flex;align-items:center;gap:.5rem;margin:0;cursor:pointer;color:var(--ah-silver);font-size:.95rem">
-                                        <input type="checkbox" name="remember" value="1" style="width:1.05rem;height:1.05rem;accent-color:var(--ah-blue)">
-                                        Lembrar-me
-                                    </label>
-                                    <a href="forgotPassword.php" style="font-size:.95rem">Esqueceu a password?</a>
-                                </div>
-
                                 <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
+
                             </form>
 
                             <hr class="my-4" style="border-color: var(--ah-line); opacity: 1;">

@@ -1,31 +1,29 @@
 <?php
 
-$ligacao = new mysqli(
-    "localhost",
-    "root",
-    "",
-    "stand_automovel"
-);
-
-if ($ligacao->connect_error) {
-    die("Erro na ligação à base de dados.");
-}
+require __DIR__ . "/../config/database.php";
+require __DIR__ . "/../config/validate.php";
 
 $erro = "";
 $sucesso = "";
+$nome = "";
+$email = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $nome = trim($_POST["name"]);
-    $email = trim($_POST["email"]);
-    $password = $_POST["password"];
-    $passwordConfirm = $_POST["password_confirm"];
+    $nome = lerTexto(INPUT_POST, "name");
+    $email = lerEmail(INPUT_POST, "email");
+    $password = lerBruto(INPUT_POST, "password");
+    $passwordConfirm = lerBruto(INPUT_POST, "password_confirm");
 
-    if ($nome == "" || $email == "" || $password == "") {
+    if ($nome == "" || $email == "" || $password == "" || $passwordConfirm == "") {
 
         $erro = "Preencha todos os campos.";
 
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    } elseif (!nomeValido($nome)) {
+
+        $erro = "O nome só pode ter letras e espaços (2 a 100 caracteres).";
+
+    } elseif (!emailValido($email)) {
 
         $erro = "O email introduzido não é válido.";
 
@@ -33,50 +31,42 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         $erro = "As passwords não coincidem.";
 
+    } elseif (validarPassword($password) != "") {
+
+        $erro = validarPassword($password);
+
     } else {
 
-        // Verificar se o email já existe
-        $sql = "SELECT id FROM users WHERE email = ?";
-        $stmt = $ligacao->prepare($sql);
+        $stmt = $ligacao->prepare("SELECT id FROM users WHERE email = ?");
         $stmt->bind_param("s", $email);
         $stmt->execute();
 
-        $resultado = $stmt->get_result();
+        $existe = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
 
-        if ($resultado->num_rows > 0) {
+        if ($existe) {
 
             $erro = "Já existe uma conta com esse email.";
 
         } else {
 
-            // Nunca guardar a password diretamente
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
-            $sql = "
+            $stmt = $ligacao->prepare("
                 INSERT INTO users (name, email, password)
                 VALUES (?, ?, ?)
-            ";
+            ");
 
-            $stmt = $ligacao->prepare($sql);
-            $stmt->bind_param(
-                "sss",
-                $nome,
-                $email,
-                $passwordHash
-            );
+            $stmt->bind_param("sss", $nome, $email, $passwordHash);
 
             if ($stmt->execute()) {
-
                 $sucesso = "Conta criada com sucesso.";
-
             } else {
-
                 $erro = "Não foi possível criar a conta.";
-
             }
-        }
 
-        $stmt->close();
+            $stmt->close();
+        }
     }
 }
 
@@ -89,96 +79,144 @@ $ligacao->close();
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>Registo - Stand Automóvel</title>
+    <title>Registar - Stand Automóvel</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="assets/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/style.css">
 </head>
 
 <body>
 
-    <h1>Registar</h1>
+    <header>
+        <nav class="ah-nav" aria-label="Principal">
+            <div class="container">
 
-    <?php if ($erro != ""): ?>
+                <a class="ah-brand" href="index.php" aria-label="Início">
 
-        <p>
-            <?php echo htmlspecialchars($erro); ?>
-        </p>
+                    <span class="ah-brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path
+                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
+                                fill="#fff" />
+                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
+                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
+                        </svg>
+                    </span>
 
-    <?php endif; ?>
+                    <span>Stand<b>Auto</b></span>
 
-    <?php if ($sucesso != ""): ?>
+                </a>
 
-        <p>
-            <?php echo htmlspecialchars($sucesso); ?>
-        </p>
+                <div class="ah-nav-cta">
+                    <a href="index.php" class="btn btn-ghost btn-sm">
+                        Voltar ao início
+                    </a>
+                </div>
 
-        <a href="login.php">Iniciar sessão</a>
+            </div>
+        </nav>
+    </header>
 
-    <?php else: ?>
+ 
+        <section class="ah-hero">
 
-        <form method="POST">
+            <div class="container">
 
-            <label for="name">Nome:</label>
-            <br>
+                <div class="row justify-content-center">
 
-            <input
-                type="text"
-                id="name"
-                name="name"
-                required
-            >
+                    <div class="col-md-8 col-lg-5">
 
-            <br><br>
+                        <div class="ah-booking">
 
-            <label for="email">Email:</label>
-            <br>
+                            <span class="ah-eyebrow">Área de cliente</span>
 
-            <input
-                type="email"
-                id="email"
-                name="email"
-                required
-            >
+                            <h1 class="ah-section-title mb-4">
+                                Criar conta
+                            </h1>
 
-            <br><br>
+                            <?php if ($erro != ""): ?>
 
-            <label for="password">Password:</label>
-            <br>
+                                <div class="ah-error show mb-3" role="alert">
+                                    <?php echo htmlspecialchars($erro); ?>
+                                </div>
 
-            <input
-                type="password"
-                id="password"
-                name="password"
-                required
-            >
+                            <?php endif; ?>
 
-            <br><br>
+                            <?php if ($sucesso != ""): ?>
 
-            <label for="password_confirm">
-                Confirmar password:
-            </label>
-            <br>
+                                <div class="alert alert-success" role="alert">
+                                    <?php echo htmlspecialchars($sucesso); ?>
+                                </div>
 
-            <input
-                type="password"
-                id="password_confirm"
-                name="password_confirm"
-                required
-            >
+                                <a href="login.php" class="btn btn-ah btn-lg w-100">
+                                    Iniciar sessão
+                                </a>
 
-            <br><br>
+                            <?php else: ?>
 
-            <button type="submit">
-                Criar conta
-            </button>
+                                <form method="POST" action="register.php" novalidate>
 
-        </form>
+                                    <div class="ah-form-group">
+                                        <label for="name">Nome completo</label>
 
-    <?php endif; ?>
+                                        <input class="ah-form-control" type="text" id="name" name="name"
+                                            value="<?php echo htmlspecialchars($nome); ?>" placeholder="O seu nome"
+                                            autocomplete="name">
+                                    </div>
 
-    <br>
+                                    <div class="ah-form-group">
+                                        <label for="email">Email</label>
 
-    <a href="index.php">Voltar</a>
+                                        <input class="ah-form-control" type="email" id="email" name="email"
+                                            value="<?php echo htmlspecialchars($email); ?>" placeholder="o.seu@email.com"
+                                            autocomplete="email">
+                                    </div>
+
+                                    <div class="ah-form-group">
+                                        <label for="password">Password</label>
+
+                                        <input class="ah-form-control" type="password" id="password" name="password"
+                                            placeholder="••••••••" autocomplete="new-password">
+                                    </div>
+
+                                    <div class="ah-form-group">
+                                        <label for="password_confirm">
+                                            Confirmar password
+                                        </label>
+
+                                        <input class="ah-form-control" type="password" id="password_confirm"
+                                            name="password_confirm" placeholder="Repita a password"
+                                            autocomplete="new-password">
+                                    </div>
+
+                                    <button type="submit" class="btn btn-ah btn-lg w-100">
+                                        Criar conta
+                                    </button>
+
+                                </form>
+
+                                <hr class="my-4">
+
+                                <a href="login.php" class="btn btn-ghost w-100">
+                                    Já tem conta? Inicie sessão
+                                </a>
+
+                            <?php endif; ?>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
 </body>
 

@@ -3,6 +3,13 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+// Cookie de sessão protegido (não acessível por JavaScript)
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path"     => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
 // Só utilizadores com sessão iniciada
@@ -11,7 +18,22 @@ if (!isset($_SESSION["user_id"])) {
     exit;
 }
 
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    header("Location: ../login.php");
+    exit;
+}
+
 require __DIR__ . '/../../vendor/autoload.php';
+require __DIR__ . '/../../config/validate.php';
 
 $ligacao = new mysqli(
     "localhost",
@@ -23,6 +45,8 @@ $ligacao = new mysqli(
 if ($ligacao->connect_error) {
     die("Erro na ligação à base de dados.");
 }
+
+$ligacao->set_charset("utf8mb4");
 
 // O id vem SEMPRE da sessão, nunca do URL
 $idUtilizador = (int) $_SESSION["user_id"];
@@ -36,16 +60,24 @@ $sucessoFoto = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $acao = $_POST["acao"] ?? "";
+    $acao = lerTexto(INPUT_POST, "acao");
+
+    // Só são aceites estas ações
+    if (!in_array($acao, ["dados", "reset_email", "foto"], true)) {
+        $acao = "";
+    }
 
     /* ---------- Alterar nome ---------- */
     if ($acao == "dados") {
 
-        $nome = trim($_POST["name"] ?? "");
+        $nome = lerTexto(INPUT_POST, "name");
 
-        if ($nome == "") {
-            $erroDados = "Preencha o nome.";
+        if (!nomeValido($nome)) {
+
+            $erroDados = "O nome só pode ter letras e espaços (2 a 100 caracteres).";
+
         } else {
+
             $stmt = $ligacao->prepare("UPDATE users SET name = ? WHERE id = ?");
             $stmt->bind_param("si", $nome, $idUtilizador);
 
@@ -81,7 +113,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $guardado = $stmt->execute();
             $stmt->close();
 
-            $link = "http://localhost/TPRATICO/public_html/resetPassword.php?email="
+           
+            // Endereço do site (como no tutorial, o link tem o endereço fixo)
+            $urlSite = "http://tpratico.pt";
+
+            $link = $urlSite . "/resetPassword.php?email="
                 . urlencode($conta["email"]) . "&token=" . $token;
 
             $emailEnviado = false;
@@ -129,23 +165,30 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 
     /* ---------- Foto de perfil ---------- */
-    // Na BD guarda-se o caminho (ex: assets/profile/memento2.png)
+    // Na BD guarda-se o caminho (ex: assets/profile/user_1_abc123.png)
     // A página lê esse caminho e mostra a imagem do disco
     if ($acao == "foto") {
 
         if (!isset($_FILES["foto"]) || $_FILES["foto"]["error"] === UPLOAD_ERR_NO_FILE) {
+
             $erroFoto = "Escolha uma imagem para carregar.";
-        } elseif ($_FILES["foto"]["error"] !== UPLOAD_ERR_OK) {
+
+        } elseif ($_FILES["foto"]["error"] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES["foto"]["tmp_name"])) {
+
             $erroFoto = "Ocorreu um erro no upload. Tente novamente.";
+
         } else {
 
             $ficheiro = $_FILES["foto"];
             $tamanhoMax = 2 * 1024 * 1024; // 2 MB
 
             if ($ficheiro["size"] > $tamanhoMax) {
+
                 $erroFoto = "A imagem não pode ultrapassar 2 MB.";
+
             } else {
 
+                // Verifica o tipo REAL do ficheiro (não a extensão enviada pelo utilizador)
                 $info = @getimagesize($ficheiro["tmp_name"]);
                 $tiposPermitidos = [
                     IMAGETYPE_JPEG => "jpg",
@@ -154,23 +197,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 ];
 
                 if ($info === false || !isset($tiposPermitidos[$info[2]])) {
+
                     $erroFoto = "Só são aceites imagens JPG, PNG ou WEBP.";
+
                 } else {
 
                     $ext = $tiposPermitidos[$info[2]];
-                    // Pasta que criaste: assets/profile
                     $pasta = __DIR__ . "/../assets/profile";
 
                     if (!is_dir($pasta)) {
                         mkdir($pasta, 0755, true);
                     }
 
+                    // Nome gerado pelo servidor: o utilizador não controla o nome nem a extensão
                     $nomeFicheiro = "user_" . $idUtilizador . "_" . bin2hex(random_bytes(8)) . "." . $ext;
                     $caminhoAbsoluto = $pasta . "/" . $nomeFicheiro;
                     $caminhoBd = "assets/profile/" . $nomeFicheiro;
 
                     if (!move_uploaded_file($ficheiro["tmp_name"], $caminhoAbsoluto)) {
+
                         $erroFoto = "Não foi possível guardar a imagem no servidor.";
+
                     } else {
 
                         // Apagar foto antiga (só se estiver em assets/profile/)
@@ -180,7 +227,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $antigo = $stmt->get_result()->fetch_assoc();
                         $stmt->close();
 
-                        if (!empty($antigo["photo"]) && str_starts_with($antigo["photo"], "assets/profile/")) {
+                        if (!empty($antigo["photo"]) && strpos($antigo["photo"], "assets/profile/") === 0) {
                             $antigoAbs = __DIR__ . "/../" . $antigo["photo"];
                             if (is_file($antigoAbs)) {
                                 @unlink($antigoAbs);
@@ -213,6 +260,7 @@ $stmt->close();
 
 $ligacao->close();
 
+// Sessão aponta para um utilizador que já não existe
 if (!$utilizador) {
     session_unset();
     session_destroy();
@@ -249,6 +297,7 @@ if (!empty($utilizador["photo"])) {
 
 <body>
 
+    <!-- ============ NAVBAR ============ -->
     <header>
         <nav class="ah-nav" aria-label="Principal">
             <div class="container">
@@ -273,6 +322,7 @@ if (!empty($utilizador["photo"])) {
         </nav>
     </header>
 
+    <!-- ============ PERFIL ============ -->
     <main>
         <section class="ah-hero">
             <div class="container">
@@ -284,6 +334,7 @@ if (!empty($utilizador["photo"])) {
 
                 <div class="row g-4">
 
+                    <!-- Resumo -->
                     <div class="col-lg-4">
                         <div class="ah-booking text-center">
                             <?php if ($fotoUrl != ""): ?>
@@ -308,8 +359,10 @@ if (!empty($utilizador["photo"])) {
                         </div>
                     </div>
 
+                    <!-- Formulários -->
                     <div class="col-lg-8">
 
+                        <!-- Foto de perfil -->
                         <div class="ah-booking mb-4">
                             <h2 class="ah-section-title mb-3" style="font-size:1.5rem">Foto de perfil</h2>
                             <p class="mb-3" style="color: var(--ah-muted);">
@@ -335,16 +388,17 @@ if (!empty($utilizador["photo"])) {
                                 </p>
                             <?php endif; ?>
 
-                            <form method="POST" action="profile.php" enctype="multipart/form-data">
+                            <form method="POST" action="profile.php" enctype="multipart/form-data" novalidate>
                                 <input type="hidden" name="acao" value="foto">
                                 <div class="ah-form-group">
                                     <label for="foto">Escolher imagem</label>
-                                    <input class="ah-form-control" type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp">
+                                    <input class="ah-form-control" type="file" id="foto" name="foto">
                                 </div>
                                 <button type="submit" class="btn btn-ah">Carregar foto</button>
                             </form>
                         </div>
 
+                        <!-- Dados -->
                         <div class="ah-booking mb-4">
                             <h2 class="ah-section-title mb-4" style="font-size:1.5rem">Os meus dados</h2>
 
@@ -360,14 +414,14 @@ if (!empty($utilizador["photo"])) {
                                 </div>
                             <?php endif; ?>
 
-                            <form method="POST" action="profile.php">
+                            <form method="POST" action="profile.php" novalidate>
                                 <input type="hidden" name="acao" value="dados">
 
                                 <div class="ah-form-group">
                                     <label for="name">Nome</label>
                                     <input class="ah-form-control" type="text" id="name" name="name"
                                         value="<?php echo htmlspecialchars($utilizador["name"]); ?>"
-                                        autocomplete="name" required>
+                                        autocomplete="name">
                                 </div>
 
                                 <div class="ah-form-group">
@@ -381,6 +435,7 @@ if (!empty($utilizador["photo"])) {
                             </form>
                         </div>
 
+                        <!-- Password -->
                         <div class="ah-booking">
                             <h2 class="ah-section-title mb-3" style="font-size:1.5rem">Alterar password</h2>
                             <p class="mb-4">
@@ -401,7 +456,7 @@ if (!empty($utilizador["photo"])) {
                                 </div>
                             <?php endif; ?>
 
-                            <form method="POST" action="profile.php">
+                            <form method="POST" action="profile.php" novalidate>
                                 <input type="hidden" name="acao" value="reset_email">
                                 <button type="submit" class="btn btn-ah">Alterar password</button>
                             </form>

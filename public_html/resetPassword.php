@@ -1,23 +1,15 @@
 <?php
 
-$ligacao = new mysqli(
-    "localhost",
-    "root",
-    "",
-    "stand_automovel"
-);
+require __DIR__ . "/../config/database.php";
+require __DIR__ . "/../config/validate.php";
 
-if ($ligacao->connect_error) {
-    die("Erro na ligação à base de dados.");
-}
-
-$email = $_GET["email"] ?? "";
-$token = $_GET["token"] ?? "";
+$email = lerEmail(INPUT_GET, "email");
+$token = lerBruto(INPUT_GET, "token");
 
 $linkValido = false;
 
 // O token tem sempre 64 caracteres hexadecimais
-if ($email != "" && preg_match('/^[a-f0-9]{64}$/', $token)) {
+if (emailValido($email) && tokenValido($token)) {
 
     $tokenHash = hash("sha256", $token);
 
@@ -86,23 +78,22 @@ $ligacao->close();
                             <span class="ah-eyebrow">Segurança</span>
                             <h1 class="ah-section-title mb-4" style="font-size:2.2rem">Repor password</h1>
 
-
                             <?php if ($linkValido): ?>
 
-                                <form action="update-password.php" method="POST">
+                                <form action="updatePassword.php" method="POST" novalidate>
                                     <input type="hidden" name="email" value="<?php echo htmlspecialchars($email); ?>">
                                     <input type="hidden" name="reset_link_token" value="<?php echo htmlspecialchars($token); ?>">
 
                                     <div class="ah-form-group">
                                         <label for="new-password">Nova password</label>
                                         <input class="ah-form-control" type="password" id="new-password"
-                                            name="password" autocomplete="new-password" required>
+                                            name="password" autocomplete="new-password">
                                     </div>
 
                                     <div class="ah-form-group">
                                         <label for="confirm-password">Confirmar password</label>
                                         <input class="ah-form-control" type="password" id="confirm-password"
-                                            name="confirm_password" autocomplete="new-password" required>
+                                            name="confirm_password" autocomplete="new-password">
                                     </div>
 
                                     <button type="submit" class="btn btn-ah btn-lg w-100">Guardar nova password</button>

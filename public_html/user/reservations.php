@@ -1,5 +1,11 @@
 <?php
 
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path"     => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
 if (!isset($_SESSION["user_id"])) {
@@ -7,37 +13,54 @@ if (!isset($_SESSION["user_id"])) {
     exit;
 }
 
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    header("Location: ../login.php");
+    exit;
+}
+
+require __DIR__ . "/../../config/database.php";
+
+// O id vem SEMPRE da sessão: cada utente só vê as suas reservas
+$idUtilizador = (int) $_SESSION["user_id"];
 $nome = $_SESSION["name"] ?? "Cliente";
 
-$reservas = [
-    [
-        "id" => 1,
-        "brand" => "Tesla",
-        "model" => "Model 3 Long Range",
-        "photo" => "../assets/images/car-01.jpg",
-        "data" => "2026-12-12",
-        "hora" => "10:00",
-        "estado" => "confirmada",
-    ],
-    [
-        "id" => 2,
-        "brand" => "BMW",
-        "model" => "X5 xDrive40i",
-        "photo" => "../assets/images/car-02.jpg",
-        "data" => "2026-12-18",
-        "hora" => "15:00",
-        "estado" => "pendente",
-    ],
-    [
-        "id" => 3,
-        "brand" => "Mercedes-Benz",
-        "model" => "C 300",
-        "photo" => "../assets/images/car-04.jpg",
-        "data" => "2026-11-20",
-        "hora" => "11:00",
-        "estado" => "concluida",
-    ],
-];
+$reservas = [];
+$erro = "";
+
+try {
+    $stmt = $ligacao->prepare("
+        SELECT r.id, r.reservation_date, r.reservation_time,
+               v.id AS vehicle_id, v.brand, v.model
+        FROM reservations r
+        JOIN vehicles v ON v.id = r.vehicle_id
+        WHERE r.user_id = ?
+        ORDER BY r.reservation_date DESC, r.reservation_time DESC
+    ");
+    $stmt->bind_param("i", $idUtilizador);
+    $stmt->execute();
+    $resultado = $stmt->get_result();
+
+    while ($linha = $resultado->fetch_assoc()) {
+        $reservas[] = $linha;
+    }
+
+    $stmt->close();
+
+} catch (Exception $e) {
+    error_log("Erro reservations.php: " . $e->getMessage());
+    $erro = "Não foi possível carregar as reservas. Tente novamente mais tarde.";
+}
+
+$ligacao->close();
 
 ?>
 <!DOCTYPE html>
@@ -91,20 +114,32 @@ $reservas = [
                     <p class="ah-section-sub">Histórico de test drives marcados por <?php echo htmlspecialchars($nome); ?>.</p>
                 </div>
 
-                <?php if (count($reservas) === 0): ?>
+                <?php if ($erro != ""): ?>
+
+                    <div class="ah-error show" role="alert">
+                        <?php echo htmlspecialchars($erro); ?>
+                    </div>
+
+                <?php elseif (count($reservas) === 0): ?>
+
                     <div class="ah-booking">
                         <p class="mb-3" style="color: var(--ah-muted);">Ainda não tem reservas de test drive.</p>
                         <a href="vehicles.php" class="btn btn-ah">Ver veículos</a>
                     </div>
+
                 <?php else: ?>
 
                     <div class="row g-4">
                         <?php foreach ($reservas as $r): ?>
+                            <?php
+                            $foto = "../assets/images/car-" . str_pad((((int) $r["vehicle_id"] - 1) % 12) + 1, 2, "0", STR_PAD_LEFT) . ".jpg";
+                            $passada = strtotime($r["reservation_date"] . " " . $r["reservation_time"]) < time();
+                            ?>
                             <div class="col-md-6 col-lg-4">
                                 <div class="ah-booking h-100">
                                     <div class="d-flex gap-3 align-items-start mb-3">
                                         <img
-                                            src="<?php echo htmlspecialchars($r["photo"]); ?>"
+                                            src="<?php echo htmlspecialchars($foto); ?>"
                                             alt=""
                                             width="88"
                                             height="66"
@@ -114,26 +149,15 @@ $reservas = [
                                             <h2 style="font-size:1.15rem;margin:0 0 .35rem">
                                                 <?php echo htmlspecialchars($r["brand"] . " " . $r["model"]); ?>
                                             </h2>
-                                            <?php
-                                            $badgeClass = "new";
-                                            $label = "Confirmada";
-                                            if ($r["estado"] === "pendente") {
-                                                $badgeClass = "electric";
-                                                $label = "Pendente";
-                                            } elseif ($r["estado"] === "concluida") {
-                                                $badgeClass = "";
-                                                $label = "Concluída";
-                                            }
-                                            ?>
-                                            <span class="ah-badge <?php echo $badgeClass; ?>" style="position:static;display:inline-block">
-                                                <?php echo $label; ?>
+                                            <span class="ah-badge <?php echo $passada ? "" : "new"; ?>" style="position:static;display:inline-block">
+                                                <?php echo $passada ? "Concluída" : "Agendada"; ?>
                                             </span>
                                         </div>
                                     </div>
 
                                     <div class="ah-spec-row" style="margin:0">
-                                        <span class="ah-spec">Data: <?php echo htmlspecialchars($r["data"]); ?></span>
-                                        <span class="ah-spec">Hora: <?php echo htmlspecialchars($r["hora"]); ?></span>
+                                        <span class="ah-spec">Data: <?php echo htmlspecialchars(date("d/m/Y", strtotime($r["reservation_date"]))); ?></span>
+                                        <span class="ah-spec">Hora: <?php echo htmlspecialchars(substr($r["reservation_time"], 0, 5)); ?></span>
                                     </div>
                                 </div>
                             </div>
