@@ -1,24 +1,95 @@
 <?php
-require __DIR__ . "/../config/validate.php";
+require __DIR__ . "/../../config/database.php";
+require __DIR__ . "/../../config/validate.php";
+
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path" => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
+if (empty($_SESSION["csrf"])) {
+    $_SESSION["csrf"] = bin2hex(random_bytes(32));
+}
+
+$mensagem = $_SESSION["mensagem_admin"] ?? "";
+unset($_SESSION["mensagem_admin"]);
+
+// Só administradores
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
     header("Location: ../login.php");
     exit;
 }
 
-$reservas = [
-    ["id" => 1, "data" => "2026-12-12", "hora" => "10:00", "vehicle" => "Tesla Model 3 Long Range", "user" => "Ana Silva", "email" => "ana.silva@email.pt", "estado" => "confirmada"],
-    ["id" => 2, "data" => "2026-12-12", "hora" => "15:00", "vehicle" => "BMW X5 xDrive40i", "user" => "João Pereira", "email" => "joao.pereira@email.pt", "estado" => "confirmada"],
-    ["id" => 3, "data" => "2026-12-13", "hora" => "11:00", "vehicle" => "Mercedes-Benz C 300", "user" => "Mariana Costa", "email" => "mariana.costa@email.pt", "estado" => "pendente"],
-    ["id" => 4, "data" => "2026-12-18", "hora" => "09:00", "vehicle" => "Audi Q4 e-tron", "user" => "Rui Oliveira", "email" => "rui.oliveira@email.pt", "estado" => "pendente"],
-];
-
-$filtroData = $_GET["data"] ?? "";
-
-if ($filtroData !== "") {
-    $reservas = array_values(array_filter($reservas, fn($r) => $r["data"] === $filtroData));
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    header("Location: ../login.php");
+    exit;
 }
+
+$reservas = [];
+$erro = "";
+
+if (empty($_SESSION["csrf"])) {
+    $_SESSION["csrf"] = bin2hex(random_bytes(32));
+}
+
+$mensagem = $_SESSION["mensagem_admin"] ?? "";
+unset($_SESSION["mensagem_admin"]);
+
+// Filtro por dia (GET): tem de ser uma data válida AAAA-MM-DD
+$filtroData = lerTexto(INPUT_GET, "data");
+$dataObj = DateTime::createFromFormat("Y-m-d", $filtroData);
+
+if ($filtroData !== "" && ($dataObj === false || $dataObj->format("Y-m-d") !== $filtroData)) {
+    $filtroData = "";
+    $erro = "Data inválida.";
+}
+
+try {
+    $sql = "
+        SELECT r.id,r.reservation_date,r.reservation_time,r.status,v.brand,v.model,u.name,u.email
+        FROM reservations r
+        JOIN vehicles v ON v.id = r.vehicle_id
+        JOIN users u ON u.id = r.user_id
+    ";
+
+    if ($filtroData !== "") {
+        $sql .= " WHERE r.reservation_date = ?";
+    }
+
+    $sql .= " ORDER BY r.reservation_date, r.reservation_time";
+
+    $stmt = $ligacao->prepare($sql);
+
+    if ($filtroData !== "") {
+        $stmt->bind_param("s", $filtroData);
+    }
+
+    $stmt->execute();
+    $resultado = $stmt->get_result();
+
+    while ($linha = $resultado->fetch_assoc()) {
+        $reservas[] = $linha;
+    }
+
+    $stmt->close();
+} catch (Exception $e) {
+    error_log("Erro admin/reservations.php: " . $e->getMessage());
+    $erro = "Não foi possível carregar as marcações. Tente novamente mais tarde.";
+}
+
+$ligacao->close();
 
 ?>
 <!DOCTYPE html>
@@ -63,7 +134,7 @@ if ($filtroData !== "") {
                     <span class="ah-brand-mark" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
                     </span>
-                    <span>Stand<b>Auto</b> Admin</span>
+                    <span>Administração</span>
                 </a>
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
@@ -90,12 +161,23 @@ if ($filtroData !== "") {
                     <p class="ah-section-sub">Listagem por dia e veículo. Só pode existir uma marcação por dia/hora.</p>
                 </div>
 
+                <?php if ($erro != ""): ?>
+                    <div class="ah-error show mb-4" role="alert">
+                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                    </div>
+                <?php endif; ?>
+                <?php if ($mensagem !== ""): ?>
+                    <div class="ah-form-success show mb-4" role="status">
+                        <?php echo htmlspecialchars($mensagem, ENT_QUOTES, "UTF-8"); ?>
+                    </div>
+                <?php endif; ?>
+
                 <div class="ah-booking mb-4">
                     <form method="GET" action="reservations.php" class="row g-3 align-items-end">
                         <div class="col-md-4">
                             <div class="ah-form-group mb-0">
                                 <label for="data">Filtrar por dia</label>
-                                <input class="ah-form-control" type="date" id="data" name="data" value="<?php echo htmlspecialchars($filtroData); ?>">
+                                <input class="ah-form-control" type="date" id="data" name="data" value="<?php echo htmlspecialchars($filtroData, ENT_QUOTES, "UTF-8"); ?>">
                             </div>
                         </div>
                         <div class="col-md-4 d-flex gap-2">
@@ -116,31 +198,118 @@ if ($filtroData !== "") {
                                     <th>Cliente</th>
                                     <th>Email</th>
                                     <th>Estado</th>
+                                    <th>Ações</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <?php if (count($reservas) === 0): ?>
-                                    <tr>
-                                        <td colspan="6" style="color:var(--ah-muted)">Sem marcações para o filtro escolhido.</td>
-                                    </tr>
-                                <?php endif; ?>
-                                <?php foreach ($reservas as $r): ?>
-                                    <tr>
-                                        <td style="color:var(--ah-white);font-weight:600"><?php echo htmlspecialchars($r["data"]); ?></td>
-                                        <td><?php echo htmlspecialchars($r["hora"]); ?></td>
-                                        <td><?php echo htmlspecialchars($r["vehicle"]); ?></td>
-                                        <td><?php echo htmlspecialchars($r["user"]); ?></td>
-                                        <td><?php echo htmlspecialchars($r["email"]); ?></td>
-                                        <td>
-                                            <?php if ($r["estado"] === "confirmada"): ?>
-                                                <span class="ah-badge new" style="position:static;display:inline-block">Confirmada</span>
-                                            <?php else: ?>
-                                                <span class="ah-badge electric" style="position:static;display:inline-block">Pendente</span>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
+                            
+<tbody>
+
+    <?php if (count($reservas) === 0): ?>
+
+        <tr>
+            <td colspan="7" style="color:var(--ah-muted)">
+                Sem marcações para o filtro escolhido.
+            </td>
+        </tr>
+
+    <?php endif; ?>
+
+    <?php foreach ($reservas as $r): ?>
+
+        <tr>
+
+            <td style="color:var(--ah-white);font-weight:600">
+                <?php echo htmlspecialchars(
+                    date("d/m/Y", strtotime($r["reservation_date"])),
+                    ENT_QUOTES,
+                    "UTF-8"
+                ); ?>
+            </td>
+
+            <td>
+                <?php echo htmlspecialchars(
+                    substr($r["reservation_time"], 0, 5),
+                    ENT_QUOTES,
+                    "UTF-8"
+                ); ?>
+            </td>
+
+            <td>
+                <?php echo htmlspecialchars(
+                    $r["brand"] . " " . $r["model"],
+                    ENT_QUOTES,
+                    "UTF-8"
+                ); ?>
+            </td>
+
+            <td>
+                <?php echo htmlspecialchars($r["name"], ENT_QUOTES, "UTF-8"); ?>
+            </td>
+
+            <td>
+                <?php echo htmlspecialchars($r["email"], ENT_QUOTES, "UTF-8"); ?>
+            </td>
+
+            <td>
+                <?php
+                $estadosReserva = [
+                    "active" => "Agendada",
+                    "completed" => "Concluída",
+                    "cancelled" => "Cancelada"
+                ];
+
+                echo htmlspecialchars(
+                    $estadosReserva[$r["status"]] ?? "Desconhecido",
+                    ENT_QUOTES,
+                    "UTF-8"
+                );
+                ?>
+            </td>
+
+            <td>
+
+                <?php if ($r["status"] !== "cancelled"): ?>
+
+                    <form method="POST" action="cancel_reservation.php">
+
+                        <input
+                            type="hidden"
+                            name="csrf"
+                            value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>"
+                        >
+
+                        <input
+                            type="hidden"
+                            name="reservation_id"
+                            value="<?php echo (int) $r["id"]; ?>"
+                        >
+
+                        <button
+                            type="submit"
+                            class="btn btn-ghost btn-sm"
+                            onclick="return confirm('Cancelar esta reserva?')"
+                        >
+                            Cancelar
+                        </button>
+
+                    </form>
+
+                <?php else: ?>
+
+                    <span style="color:var(--ah-muted)">
+                        Sem ações
+                    </span>
+
+                <?php endif; ?>
+
+            </td>
+
+        </tr>
+
+    <?php endforeach; ?>
+
+</tbody>
+
                         </table>
                     </div>
                 </div>

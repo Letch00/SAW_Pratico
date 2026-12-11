@@ -20,6 +20,7 @@ $erroFiltro = "";
 $erro = "";
 $veiculos = [];
 $marcas = [];
+$navFotoUrl='';
 
 try {
     // Marcas existentes: também servem de lista permitida para o filtro
@@ -53,7 +54,7 @@ try {
     }
 
     // Nunca se lê a coluna de estado: a área pública não a pode mostrar
-    $sql = "SELECT id, brand, model, year, fuel, km FROM vehicles WHERE 1 = 1";
+    $sql = "SELECT id, brand, model, year, fuel, km, image FROM vehicles WHERE 1 = 1";
     $tipos = "";
     $valores = [];
 
@@ -91,6 +92,25 @@ try {
     $erro = "Não foi possível carregar os veículos. Tente novamente mais tarde.";
 }
 
+$navFotoUrl = "";
+$navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
+
+if ($autenticado && !$eAdmin) {
+    $idNav = (int) $_SESSION["user_id"];
+    $stmtNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
+    $stmtNav->bind_param("i", $idNav);
+    $stmtNav->execute();
+    $navUser = $stmtNav->get_result()->fetch_assoc();
+    $stmtNav->close();
+
+    if ($navUser) {
+        $navInicial = strtoupper(mb_substr($navUser["name"], 0, 1));
+        if (!empty($navUser["photo"]) && is_file(__DIR__ . "/" . $navUser["photo"])) {
+            $navFotoUrl = $navUser["photo"];
+        }
+    }
+}
+
 $ligacao->close();
 
 ?>
@@ -98,9 +118,6 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Stand Automóvel</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -121,22 +138,51 @@ $ligacao->close();
                     </span>
                     <span>Stand<b>Automobel</b></span>
                 </a>
-
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <li><a href="index.php" class="active">Início</a></li>
-                    <li><a href="#inventory">Veículos</a></li>
+                <?php if ($eAdmin): ?>
+                <li><a href="index.php" class="active">Início</a></li>
+                <li><a href="admin/index.php">Painel Admin</a></li>
+                <li><a href="admin/users.php">Utilizadores</a></li>
+                <li><a href="admin/vehicles.php">Veículos</a></li>
+                <li><a href="admin/reservations.php">Test drives</a></li>
+                                <?php elseif ($autenticado): ?>
+                <li><a href="index.php" class="active">Início</a></li>
+                <li><a href="user/vehicles.php">Veículos</a></li>
+                <li><a href="user/reservations.php">As minhas reservas</a></li>
+                <li><a href="user/favorites.php">Favoritos</a></li>
+                <?php else: ?>
+                <li><a href="index.php" class="active">Início</a></li>
+                <li><a href="#inventory">Veículos</a></li>
+                <?php endif; ?>
                 </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
                     <?php if ($autenticado): ?>
-                        <a href="<?php echo $eAdmin ? "admin/index.php" : "user/profile.php"; ?>" class="btn btn-ghost btn-sm">A minha área</a>
-                        <a href="logout.php" class="btn btn-ah btn-sm">Sair</a>
+                        <?php if ($eAdmin): ?>
+                            <a href="logout.php" class="btn btn-ah btn-sm">Sair</a>
+                        <?php else: ?>
+                            <a href="user/profile.php" aria-label="O meu perfil" title="O meu perfil" style="text-decoration:none;display:inline-flex;align-items:center">
+                                <?php if ($navFotoUrl !== ""): ?>
+                                    <img
+                                        src="<?php echo htmlspecialchars($navFotoUrl); ?>"
+                                        alt="O meu perfil"
+                                        width="40"
+                                        height="40"
+                                        style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);display:block"
+                                    >
+                                <?php else: ?>
+                                    <span class="ah-brand-mark" style="width:40px;height:40px;border-radius:50%;font:700 1.1rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
+                                        <?php echo htmlspecialchars($navInicial); ?>
+                                    </span>
+                                <?php endif; ?>
+                            </a>
+                        <?php endif; ?>
                     <?php else: ?>
                         <a href="register.php" class="btn btn-ghost btn-sm">Registar</a>
                         <a href="login.php" class="btn btn-ah btn-sm">Iniciar sessão</a>
                     <?php endif; ?>
                 </div>
-            </div>
+
         </nav>
     </header>
 
@@ -218,14 +264,18 @@ $ligacao->close();
 
                     <?php foreach ($veiculos as $v): ?>
                         <?php
-                        $foto = "assets/images/car-" . str_pad((($v["id"] - 1) % 12) + 1, 2, "0", STR_PAD_LEFT) . ".jpg";
+                        $foto = !empty($v["image"]) ? "assets/images/" . basename($v["image"]) : "";
                         $nomeVeiculo = $v["brand"] . " " . $v["model"];
                         ?>
                         <article class="ah-card">
                             <div class="ah-card-media">
-                                <img src="<?php echo htmlspecialchars($foto); ?>"
-                                    alt="<?php echo htmlspecialchars($nomeVeiculo); ?>"
-                                    width="400" height="300" loading="lazy">
+                                <?php if ($foto !== ""): ?>
+                                    <img src="<?php echo htmlspecialchars($foto); ?>"
+                                        alt="<?php echo htmlspecialchars($nomeVeiculo); ?>"
+                                        width="400" height="300" loading="lazy">
+                                <?php else: ?>
+                                    <div style="width:100%;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;background:var(--ah-surface-2);color:var(--ah-muted)">Sem imagem</div>
+                                <?php endif; ?>
                             </div>
 
                             <div class="ah-card-body">
@@ -238,11 +288,10 @@ $ligacao->close();
                                 </div>
 
                                 <div class="ah-card-actions">
-                                    <?php if ($autenticado): ?>
-                                        <a href="user/vehicles.php?id=<?php echo (int) $v["id"]; ?>" class="btn btn-ah btn-sm">Test drive</a>
-                                    <?php else: ?>
-                                        <a href="login.php" class="btn btn-ghost btn-sm">Entre para marcar test drive</a>
-                                    <?php endif; ?>
+                                    <a href="detail.php?id=<?php echo (int) $v["id"]; ?>"
+                                       class="btn btn-ah btn-sm">
+                                        Ver detalhes
+                                    </a>
                                 </div>
                             </div>
                         </article>
@@ -253,15 +302,6 @@ $ligacao->close();
             </div>
         </div>
     </section>
-
-    <!-- ============ RODAPÉ ============ -->
-    <footer class="ah-footer">
-        <div class="container">
-            <div class="ah-footer-bottom">
-                <p class="m-0">&copy; <?php echo date("Y"); ?> Stand Automóvel · Trabalho prático de Segurança em Aplicações Web</p>
-            </div>
-        </div>
-    </footer>
 
 </body>
 

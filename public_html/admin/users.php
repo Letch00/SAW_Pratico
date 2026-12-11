@@ -1,18 +1,91 @@
 <?php
-require __DIR__ . "/../config/validate.php";session_start();
+require __DIR__ . "/../../config/database.php";
+require __DIR__ . "/../../config/validate.php";
 
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path" => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
+session_start();
+
+// Só administradores
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
     header("Location: ../login.php");
     exit;
 }
 
-$utilizadores = [
-    ["id" => 1, "name" => "Carlos Mendes", "email" => "carlos.mendes@email.pt", "role" => "admin", "created" => "2026-01-10"],
-    ["id" => 2, "name" => "Ana Silva", "email" => "ana.silva@email.pt", "role" => "user", "created" => "2026-02-14"],
-    ["id" => 3, "name" => "João Pereira", "email" => "joao.pereira@email.pt", "role" => "user", "created" => "2026-03-02"],
-    ["id" => 4, "name" => "Mariana Costa", "email" => "mariana.costa@email.pt", "role" => "user", "created" => "2026-05-21"],
-    ["id" => 5, "name" => "Rui Oliveira", "email" => "rui.oliveira@email.pt", "role" => "user", "created" => "2026-08-09"],
-];
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    header("Location: ../login.php");
+    exit;
+}
+
+$utilizadores = [];
+$erro = "";
+
+if (empty($_SESSION["csrf"])) {
+    $_SESSION["csrf"] = bin2hex(random_bytes(32));
+}
+
+$mensagem = "";
+
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
+    $csrf = $_POST["csrf"] ?? "";
+    $userId = (int) ($_POST["user_id"] ?? 0);
+
+    if (
+        !is_string($csrf) ||
+        !hash_equals($_SESSION["csrf"], $csrf)
+    ) {
+        $erro = "Pedido inválido.";
+
+    } elseif ($userId <= 0 || $userId === (int) $_SESSION["user_id"]) {
+
+        $erro = "Não podes alterar esta conta.";
+
+    } else {
+
+        $stmt = $ligacao->prepare("
+            UPDATE users
+            SET is_active = IF(is_active = 1, 0, 1)
+            WHERE id = ? AND role = 'user'
+        ");
+
+        $stmt->bind_param("i", $userId);
+        $stmt->execute();
+
+        if ($stmt->affected_rows > 0) {
+            $mensagem = "Estado do utilizador atualizado.";
+        } else {
+            $erro = "Não foi possível alterar este utilizador.";
+        }
+
+        $stmt->close();
+    }
+}
+
+try {
+    $res = $ligacao->query("SELECT id, name, email, role, is_active FROM users ORDER BY id");
+    while ($linha = $res->fetch_assoc()) {
+        $utilizadores[] = $linha;
+    }
+} catch (Exception $e) {
+    error_log("Erro admin/users.php: " . $e->getMessage());
+    $erro = "Não foi possível carregar os utilizadores. Tente novamente mais tarde.";
+}
+
+$ligacao->close();
 
 ?>
 <!DOCTYPE html>
@@ -25,17 +98,25 @@ $utilizadores = [
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="../assets/bootstrap.min.css">
     <link rel="stylesheet" href="../assets/style.css">
     <style>
-        .ah-table { width: 100%; border-collapse: collapse; }
-        .ah-table th, .ah-table td {
+        .ah-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .ah-table th,
+        .ah-table td {
             padding: .9rem 1rem;
             border-bottom: 1px solid var(--ah-line);
             text-align: left;
             vertical-align: middle;
         }
+
         .ah-table th {
             color: var(--ah-muted);
             font-size: .8rem;
@@ -43,8 +124,14 @@ $utilizadores = [
             letter-spacing: .06em;
             font-weight: 600;
         }
-        .ah-table td { color: var(--ah-silver); }
-        .ah-table tr:hover td { background: var(--ah-surface-2); }
+
+        .ah-table td {
+            color: var(--ah-silver);
+        }
+
+        .ah-table tr:hover td {
+            background: var(--ah-surface-2);
+        }
     </style>
 </head>
 
@@ -55,9 +142,15 @@ $utilizadores = [
             <div class="container">
                 <a class="ah-brand" href="index.php" aria-label="Admin">
                     <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path
+                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
+                                fill="#fff" />
+                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
+                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
+                        </svg>
                     </span>
-                    <span>Stand<b>Auto</b> Admin</span>
+                    <span>Administração</span>
                 </a>
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
@@ -84,6 +177,17 @@ $utilizadores = [
                     <p class="ah-section-sub">Listagem de todas as contas registadas na plataforma.</p>
                 </div>
 
+                <?php if ($erro != ""): ?>
+                    <div class="ah-error show mb-4" role="alert">
+                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                    </div>
+                <?php endif; ?>
+                <?php if ($mensagem !== ""): ?>
+                    <div class="ah-form-success show mb-4">
+                        <?php echo htmlspecialchars($mensagem, ENT_QUOTES, "UTF-8"); ?>
+                    </div>
+                <?php endif; ?>
+
                 <div class="ah-booking" style="padding:0;overflow:hidden">
                     <div class="table-responsive">
                         <table class="ah-table">
@@ -93,26 +197,97 @@ $utilizadores = [
                                     <th>Nome</th>
                                     <th>Email</th>
                                     <th>Papel</th>
-                                    <th>Registo</th>
+                                    <th>Estado</th>
+                                    <th>Ações</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <?php foreach ($utilizadores as $u): ?>
-                                    <tr>
-                                        <td>#<?php echo (int) $u["id"]; ?></td>
-                                        <td style="color:var(--ah-white);font-weight:600"><?php echo htmlspecialchars($u["name"]); ?></td>
-                                        <td><?php echo htmlspecialchars($u["email"]); ?></td>
-                                        <td>
-                                            <?php if ($u["role"] === "admin"): ?>
-                                                <span class="ah-badge new" style="position:static;display:inline-block">Admin</span>
-                                            <?php else: ?>
-                                                <span class="ah-badge electric" style="position:static;display:inline-block">Cliente</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td><?php echo htmlspecialchars($u["created"]); ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
+                            
+<tbody>
+
+    <?php if (count($utilizadores) === 0): ?>
+        <tr>
+            <td colspan="6" style="color:var(--ah-muted)">
+                Ainda não há utilizadores.
+            </td>
+        </tr>
+    <?php endif; ?>
+
+    <?php foreach ($utilizadores as $u): ?>
+
+        <tr>
+            <td>#<?php echo (int) $u["id"]; ?></td>
+
+            <td style="color:var(--ah-white);font-weight:600">
+                <?php echo htmlspecialchars($u["name"], ENT_QUOTES, "UTF-8"); ?>
+            </td>
+
+            <td>
+                <?php echo htmlspecialchars($u["email"], ENT_QUOTES, "UTF-8"); ?>
+            </td>
+
+            <td>
+                <?php if ($u["role"] === "admin"): ?>
+                    <span class="ah-badge new"
+                        style="position:static;display:inline-block">
+                        Admin
+                    </span>
+                <?php else: ?>
+                    <span class="ah-badge electric"
+                        style="position:static;display:inline-block">
+                        Cliente
+                    </span>
+                <?php endif; ?>
+            </td>
+
+            <td>
+                <?php if ($u["is_active"] == 1): ?>
+                    <span class="ah-badge new"
+                        style="position:static;display:inline-block">
+                        Ativo
+                    </span>
+                <?php else: ?>
+                    <span class="ah-badge"
+                        style="position:static;display:inline-block">
+                        Desativado
+                    </span>
+                <?php endif; ?>
+            </td>
+
+            <td>
+                <?php if ($u["role"] === "user"): ?>
+
+                    <form method="POST" action="users.php">
+
+                        <input type="hidden" name="csrf"
+                            value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
+
+                        <input type="hidden" name="user_id"
+                            value="<?php echo (int) $u["id"]; ?>">
+
+                        <button type="submit"
+                            class="btn btn-ghost btn-sm"
+                            onclick="return confirm('Tens a certeza?')">
+
+                            <?php echo $u["is_active"] == 1
+                                ? "Desativar"
+                                : "Ativar"; ?>
+
+                        </button>
+
+                    </form>
+
+                <?php else: ?>
+
+                    <span style="color:var(--ah-muted)">Admin</span>
+
+                <?php endif; ?>
+            </td>
+        </tr>
+
+    <?php endforeach; ?>
+
+</tbody>
+
                         </table>
                     </div>
                 </div>

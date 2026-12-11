@@ -1,4 +1,5 @@
 <?php
+require __DIR__ . "/../../config/database.php";
 
 session_set_cookie_params([
     "lifetime" => 0,
@@ -27,7 +28,6 @@ if (
     exit;
 }
 
-require __DIR__ . "/../../config/database.php";
 
 // O id vem SEMPRE da sessão: cada utente só vê as suas reservas
 $idUtilizador = (int) $_SESSION["user_id"];
@@ -38,8 +38,15 @@ $erro = "";
 
 try {
     $stmt = $ligacao->prepare("
-        SELECT r.id, r.reservation_date, r.reservation_time,
-               v.id AS vehicle_id, v.brand, v.model
+        SELECT
+            r.id,
+            r.reservation_date,
+            r.reservation_time,
+            r.status,
+            v.id AS vehicle_id,
+            v.brand,
+            v.model,
+            v.image
         FROM reservations r
         JOIN vehicles v ON v.id = r.vehicle_id
         WHERE r.user_id = ?
@@ -60,6 +67,24 @@ try {
     $erro = "Não foi possível carregar as reservas. Tente novamente mais tarde.";
 }
 
+// Buscar foto e nome do utilizador para o avatar
+$navFotoUrl = "";
+$navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
+
+$stmtNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
+$stmtNav->bind_param("i", $idUtilizador); // Nota: em favorites.php a variável chama-se $userId
+$stmtNav->execute();
+$navUser = $stmtNav->get_result()->fetch_assoc();
+$stmtNav->close();
+
+if ($navUser) {
+    $navInicial = strtoupper(mb_substr($navUser["name"], 0, 1));
+    if (!empty($navUser["photo"]) && is_file(__DIR__ . "/../" . $navUser["photo"])) {
+        $navFotoUrl = "../" . $navUser["photo"];
+    }
+}
+
+
 $ligacao->close();
 
 ?>
@@ -67,10 +92,6 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>As minhas reservas - Stand Automóvel</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -80,36 +101,50 @@ $ligacao->close();
 
 <body>
 
-    <header>
+        <header>
         <nav class="ah-nav" aria-label="Principal">
             <div class="container">
                 <a class="ah-brand" href="../index.php" aria-label="Início">
                     <span class="ah-brand-mark" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
                     </span>
-                    <span>Stand<b>Auto</b></span>
+                    <span>Stand<b>Automobel</b></span>
                 </a>
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
                     <li><a href="../index.php">Início</a></li>
                     <li><a href="vehicles.php">Veículos</a></li>
                     <li><a href="reservations.php" class="active">As minhas reservas</a></li>
-                    <li><a href="profile.php">Perfil</a></li>
+                    <li><a href="favorites.php">Favoritos</a></li>
                 </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
-                    <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>
+                    <a href="profile.php" aria-label="O meu perfil" title="O meu perfil" style="text-decoration:none;display:inline-flex;align-items:center">
+                        <?php if ($navFotoUrl !== ""): ?>
+                            <img
+                                src="<?php echo htmlspecialchars($navFotoUrl); ?>"
+                                alt="O meu perfil"
+                                width="40"
+                                height="40"
+                                style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);display:block"
+                            >
+                        <?php else: ?>
+                            <span class="ah-brand-mark" style="width:40px;height:40px;border-radius:50%;font:700 1.1rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
+                                <?php echo htmlspecialchars($navInicial); ?>
+                            </span>
+                        <?php endif; ?>
+                    </a>
                 </div>
             </div>
         </nav>
     </header>
+
 
     <main>
         <section class="ah-section">
             <div class="container">
 
                 <div class="ah-section-head mb-4">
-                    <span class="ah-eyebrow">Área de cliente</span>
                     <h1 class="ah-section-title">As minhas reservas</h1>
                     <p class="ah-section-sub">Histórico de test drives marcados por <?php echo htmlspecialchars($nome); ?>.</p>
                 </div>
@@ -132,26 +167,60 @@ $ligacao->close();
                     <div class="row g-4">
                         <?php foreach ($reservas as $r): ?>
                             <?php
-                            $foto = "../assets/images/car-" . str_pad((((int) $r["vehicle_id"] - 1) % 12) + 1, 2, "0", STR_PAD_LEFT) . ".jpg";
-                            $passada = strtotime($r["reservation_date"] . " " . $r["reservation_time"]) < time();
+                            $foto = !empty($r["image"]) ? "../assets/images/" . basename($r["image"]) : "";
+                            $estado = $r["status"];
+                                if ($estado === "cancelled") {
+                                    $textoEstado = "Cancelada";
+                                } elseif ($estado === "completed" ||
+                                    strtotime($r["reservation_date"] . " " . $r["reservation_time"]) < time()) {
+                                    $textoEstado = "Concluída";
+                                } else {
+                                    $textoEstado = "Agendada";
+                                }
                             ?>
                             <div class="col-md-6 col-lg-4">
                                 <div class="ah-booking h-100">
                                     <div class="d-flex gap-3 align-items-start mb-3">
-                                        <img
-                                            src="<?php echo htmlspecialchars($foto); ?>"
-                                            alt=""
-                                            width="88"
-                                            height="66"
-                                            style="object-fit:cover;border-radius:10px;flex-shrink:0"
-                                        >
+                                        <?php if ($foto !== ""): ?>
+                                            <img
+                                                src="<?php echo htmlspecialchars($foto); ?>"
+                                                alt=""
+                                                width="88"
+                                                height="66"
+                                                style="object-fit:cover;border-radius:10px;flex-shrink:0"
+                                            >
+                                        <?php else: ?>
+                                            <div style="width:88px;height:66px;display:flex;align-items:center;justify-content:center;background:var(--ah-surface-2);color:var(--ah-muted);border-radius:10px;flex-shrink:0;font-size:.75rem;text-align:center">Sem imagem</div>
+                                        <?php endif; ?>
                                         <div>
                                             <h2 style="font-size:1.15rem;margin:0 0 .35rem">
                                                 <?php echo htmlspecialchars($r["brand"] . " " . $r["model"]); ?>
                                             </h2>
-                                            <span class="ah-badge <?php echo $passada ? "" : "new"; ?>" style="position:static;display:inline-block">
-                                                <?php echo $passada ? "Concluída" : "Agendada"; ?>
+                                            <span class="ah-badge <?php echo $estado === "cancelled" ? "" : ($textoEstado === "Agendada" ? "new" : ""); ?>"
+                                                  style="position:static;display:inline-block">
+                                                <?php echo htmlspecialchars($textoEstado); ?>
                                             </span>
+                                            <div class="ah-spec-row" style="margin:0"><?php if (
+    $r["status"] === "active" &&
+    strtotime($r["reservation_date"] . " " . $r["reservation_time"]) > time()
+): ?>
+
+    <form method="POST" action="cancel_reservation.php" class="mt-3">
+
+        <input type="hidden" name="csrf"
+            value="<?php echo htmlspecialchars($_SESSION["csrf"] ?? "", ENT_QUOTES, "UTF-8"); ?>">
+
+        <input type="hidden" name="reservation_id"
+            value="<?php echo (int) $r["id"]; ?>">
+
+        <button type="submit" class="btn btn-ghost btn-sm w-100"
+            onclick="return confirm('Tens a certeza de que pretendes cancelar esta reserva?')">
+            Cancelar reserva
+        </button>
+
+    </form>
+
+<?php endif; ?></div>
                                         </div>
                                     </div>
 

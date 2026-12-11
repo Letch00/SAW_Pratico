@@ -1,8 +1,31 @@
 <?php
-require __DIR__ . "/../config/validate.php";
+require __DIR__ . "/../../config/database.php";
+require __DIR__ . "/../../config/validate.php";
+
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path" => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
+// Só administradores
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
+    header("Location: ../login.php");
+    exit;
+}
+
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
     header("Location: ../login.php");
     exit;
 }
@@ -10,11 +33,22 @@ if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
 $nome = $_SESSION["name"] ?? "Administrador";
 
 $stats = [
-    "utilizadores" => 12,
-    "veiculos" => 24,
-    "reservas_hoje" => 3,
-    "disponiveis" => 18,
+    "utilizadores" => 0,
+    "veiculos" => 0,
+    "reservas_hoje" => 0,
+    "disponiveis" => 0,
 ];
+
+try {
+    $stats["utilizadores"] = (int) $ligacao->query("SELECT COUNT(*) FROM users")->fetch_row()[0];
+    $stats["veiculos"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles")->fetch_row()[0];
+    $stats["reservas_hoje"] = (int) $ligacao->query("SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()")->fetch_row()[0];
+    $stats["disponiveis"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles WHERE status = 'available'")->fetch_row()[0];
+} catch (Exception $e) {
+    error_log("Erro admin/index.php: " . $e->getMessage());
+}
+
+$ligacao->close();
 
 ?>
 <!DOCTYPE html>
@@ -41,7 +75,7 @@ $stats = [
                     <span class="ah-brand-mark" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
                     </span>
-                    <span>Stand<b>Auto</b> Admin</span>
+                    <span>Administração</span>
                 </a>
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
@@ -65,7 +99,7 @@ $stats = [
                 <div class="ah-section-head mb-4">
                     <span class="ah-eyebrow">Administração</span>
                     <h1 class="ah-section-title">Painel</h1>
-                    <p class="ah-section-sub">Bem-vindo, <?php echo htmlspecialchars($nome); ?>.</p>
+                    <p class="ah-section-sub">Bem-vindo, <?php echo htmlspecialchars($nome, ENT_QUOTES, "UTF-8"); ?>.</p>
                 </div>
 
                 <div class="row g-4 mb-5">

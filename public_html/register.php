@@ -112,7 +112,7 @@ $ligacao->close();
                         </svg>
                     </span>
 
-                    <span>Stand<b>Auto</b></span>
+                    <span>Stand<b>Automobel</b></span>
 
                 </a>
 
@@ -137,7 +137,6 @@ $ligacao->close();
 
                         <div class="ah-booking">
 
-                            <span class="ah-eyebrow">Área de cliente</span>
 
                             <h1 class="ah-section-title mb-4">
                                 Criar conta
