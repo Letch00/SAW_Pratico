@@ -37,6 +37,14 @@ $reservas = [];
 $erro = "";
 
 try {
+
+$ligacao->query("
+    UPDATE reservations
+    SET status = 'completed'
+    WHERE status = 'active'
+      AND DATE_ADD(CONCAT(reservation_date, ' ', reservation_time), INTERVAL 1 HOUR) <= NOW()
+");
+
     $stmt = $ligacao->prepare("
         SELECT
             r.id,
@@ -113,7 +121,7 @@ $ligacao->close();
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
                     <li><a href="../index.php">Início</a></li>
-                    <li><a href="vehicles.php">Veículos</a></li>
+                    <li><a href="../vehicles.php">Veículos</a></li>
                     <li><a href="reservations.php" class="active">As minhas reservas</a></li>
                     <li><a href="favorites.php">Favoritos</a></li>
                 </ul>
@@ -159,7 +167,7 @@ $ligacao->close();
 
                     <div class="ah-booking">
                         <p class="mb-3" style="color: var(--ah-muted);">Ainda não tem reservas de test drive.</p>
-                        <a href="vehicles.php" class="btn btn-ah">Ver veículos</a>
+                        <a href="../vehicles.php" class="btn btn-ah">Ver veículos</a>
                     </div>
 
                 <?php else: ?>
@@ -171,8 +179,8 @@ $ligacao->close();
                             $estado = $r["status"];
                                 if ($estado === "cancelled") {
                                     $textoEstado = "Cancelada";
-                                } elseif ($estado === "completed" ||
-                                    strtotime($r["reservation_date"] . " " . $r["reservation_time"]) < time()) {
+                               } elseif ($estado === "completed" ||
+                                    (strtotime($r["reservation_date"] . " " . $r["reservation_time"]) + 3600) <= time()) {
                                     $textoEstado = "Concluída";
                                 } else {
                                     $textoEstado = "Agendada";

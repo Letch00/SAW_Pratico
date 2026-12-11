@@ -345,10 +345,6 @@ if (!empty($utilizador["photo"])) {
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>O meu perfil - StandAutomobel</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -371,7 +367,7 @@ if (!empty($utilizador["photo"])) {
 
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
                     <li><a href="../index.php">Início</a></li>
-                    <li><a href="vehicles.php">Veículos</a></li>
+                    <li><a href="../vehicles.php">Veículos</a></li>
                     <li><a href="reservations.php">As minhas reservas</a></li>
                     <li><a href="favorites.php">Favoritos</a></li>
                 </ul>
@@ -403,7 +399,6 @@ if (!empty($utilizador["photo"])) {
             <div class="container">
 
                 <div class="ah-section-head mb-4">
-                    <span class="ah-eyebrow">Área de cliente</span>
                     <h1 class="ah-section-title">O meu perfil</h1>
                     <p class="ah-section-sub">Atualiza a tua foto, os teus dados pessoais e a segurança da conta.</p>
                 </div>

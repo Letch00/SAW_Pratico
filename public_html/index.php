@@ -9,89 +9,43 @@ session_set_cookie_params([
 session_start();
 
 require __DIR__ . "/../config/database.php";
-require __DIR__ . "/../config/validate.php";
 
 $autenticado = isset($_SESSION["user_id"]);
+
+if (
+    $autenticado &&
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    $autenticado = false;
+}
+
 $eAdmin = $autenticado && ($_SESSION["role"] ?? "") == "admin";
 
-$marca = "";
-$ano = "";
-$erroFiltro = "";
 $erro = "";
 $veiculos = [];
-$marcas = [];
-$navFotoUrl='';
 
 try {
-    // Marcas existentes: também servem de lista permitida para o filtro
-    $resMarcas = $ligacao->query("SELECT DISTINCT brand FROM vehicles ORDER BY brand");
-    while ($linha = $resMarcas->fetch_assoc()) {
-        $marcas[] = $linha["brand"];
-    }
+    // Mostra apenas os 6 veículos mais recentes sem revelar estado interno
+    $sql = "SELECT id, brand, model, year, fuel, km, image FROM vehicles ORDER BY id DESC LIMIT 6";
+    $resultado = $ligacao->query($sql);
 
-    // Filtros: só para utilizadores registados
-    if ($autenticado) {
-
-        $marcaPedida = lerTexto(INPUT_GET, "marca");
-
-        if ($marcaPedida !== "") {
-            if (in_array($marcaPedida, $marcas, true)) {
-                $marca = $marcaPedida;
-            } else {
-                $erroFiltro = "Marca inválida.";
-            }
-        }
-
-        if (lerTexto(INPUT_GET, "ano") !== "") {
-            $anoPedido = lerInteiro(INPUT_GET, "ano", 1950, (int) date("Y") + 1);
-
-            if ($anoPedido === null) {
-                $erroFiltro = "Ano inválido.";
-            } else {
-                $ano = $anoPedido;
-            }
+    if ($resultado) {
+        while ($linha = $resultado->fetch_assoc()) {
+            $veiculos[] = $linha;
         }
     }
-
-    // Nunca se lê a coluna de estado: a área pública não a pode mostrar
-    $sql = "SELECT id, brand, model, year, fuel, km, image FROM vehicles WHERE 1 = 1";
-    $tipos = "";
-    $valores = [];
-
-    if ($marca !== "") {
-        $sql .= " AND brand = ?";
-        $tipos .= "s";
-        $valores[] = $marca;
-    }
-
-    if ($ano !== "") {
-        $sql .= " AND year = ?";
-        $tipos .= "i";
-        $valores[] = $ano;
-    }
-
-    $sql .= " ORDER BY brand, model";
-
-    $stmt = $ligacao->prepare($sql);
-
-    if ($tipos != "") {
-        $stmt->bind_param($tipos, ...$valores);
-    }
-
-    $stmt->execute();
-    $resultado = $stmt->get_result();
-
-    while ($linha = $resultado->fetch_assoc()) {
-        $veiculos[] = $linha;
-    }
-
-    $stmt->close();
-
 } catch (Exception $e) {
     error_log("Erro index.php: " . $e->getMessage());
     $erro = "Não foi possível carregar os veículos. Tente novamente mais tarde.";
 }
 
+// Dados do utilizador para o avatar circular da navbar
 $navFotoUrl = "";
 $navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
 
@@ -113,12 +67,16 @@ if ($autenticado && !$eAdmin) {
 
 $ligacao->close();
 
+$caixas = [
+    "manual"    => "Manual",
+    "automatic" => "Automática"
+];
+
 ?>
 <!DOCTYPE html>
 <html lang="pt-PT">
 
 <head>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -138,22 +96,23 @@ $ligacao->close();
                     </span>
                     <span>Stand<b>Automobel</b></span>
                 </a>
+
                 <ul class="ah-nav-links ah-nav-desktop" role="list">
-                <?php if ($eAdmin): ?>
-                <li><a href="index.php" class="active">Início</a></li>
-                <li><a href="admin/index.php">Painel Admin</a></li>
-                <li><a href="admin/users.php">Utilizadores</a></li>
-                <li><a href="admin/vehicles.php">Veículos</a></li>
-                <li><a href="admin/reservations.php">Test drives</a></li>
-                                <?php elseif ($autenticado): ?>
-                <li><a href="index.php" class="active">Início</a></li>
-                <li><a href="user/vehicles.php">Veículos</a></li>
-                <li><a href="user/reservations.php">As minhas reservas</a></li>
-                <li><a href="user/favorites.php">Favoritos</a></li>
-                <?php else: ?>
-                <li><a href="index.php" class="active">Início</a></li>
-                <li><a href="#inventory">Veículos</a></li>
-                <?php endif; ?>
+                    <?php if ($eAdmin): ?>
+                        <li><a href="index.php" class="active">Início</a></li>
+                        <li><a href="admin/index.php">Painel Admin</a></li>
+                        <li><a href="admin/users.php">Utilizadores</a></li>
+                        <li><a href="admin/vehicles.php">Veículos</a></li>
+                        <li><a href="admin/reservations.php">Test drives</a></li>
+                    <?php elseif ($autenticado): ?>
+                        <li><a href="index.php" class="active">Início</a></li>
+                        <li><a href="vehicles.php">Veículos</a></li>
+                        <li><a href="user/reservations.php">As minhas reservas</a></li>
+                        <li><a href="user/favorites.php">Favoritos</a></li>
+                    <?php else: ?>
+                        <li><a href="index.php" class="active">Início</a></li>
+                        <li><a href="vehicles.php">Veículos</a></li>
+                    <?php endif; ?>
                 </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
@@ -182,7 +141,7 @@ $ligacao->close();
                         <a href="login.php" class="btn btn-ah btn-sm">Iniciar sessão</a>
                     <?php endif; ?>
                 </div>
-
+            </div>
         </nav>
     </header>
 
@@ -193,7 +152,7 @@ $ligacao->close();
                 <div class="col-lg-6">
                     <h1>Conduza como o <span class="text-blue">Verstappen</span></h1>
                     <p class="ah-hero-lead">
-                        Veículos novos e usados, com preços claros e acompanhamento de principio ao fim.
+                        Veículos novos e usados, com preços claros e acompanhamento de princípio ao fim.
                         Encontre o seu próximo carro no nosso stand.
                     </p>
                 </div>
@@ -212,43 +171,10 @@ $ligacao->close();
     <section class="ah-section" id="inventory">
         <div class="container">
 
-            <div class="ah-section-head">
+            <div class="ah-section-head mb-4">
                 <span class="ah-eyebrow">O nosso stock</span>
-                <h2 class="ah-section-title">Veículos em stock</h2>
+                <h2 class="ah-section-title">Veículos em destaque</h2>
             </div>
-
-            <?php if ($autenticado): ?>
-                <form method="GET" action="index.php#inventory" class="row g-3 my-4" novalidate>
-                    <div class="col-md-5">
-                        <label for="marca">Marca</label>
-                        <select class="ah-form-control" id="marca" name="marca">
-                            <option value="">Todas</option>
-                            <?php foreach ($marcas as $m): ?>
-                                <option value="<?php echo htmlspecialchars($m); ?>" <?php echo $m === $marca ? "selected" : ""; ?>>
-                                    <?php echo htmlspecialchars($m); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="col-md-4">
-                        <label for="ano">Ano de fabrico</label>
-                        <input class="ah-form-control" type="text" id="ano" name="ano"
-                            value="<?php echo htmlspecialchars((string) $ano); ?>">
-                    </div>
-
-                    <div class="col-md-3 d-flex align-items-end gap-2">
-                        <button type="submit" class="btn btn-ah">Filtrar</button>
-                        <a href="index.php#inventory" class="btn btn-ghost">Limpar</a>
-                    </div>
-                </form>
-            <?php endif; ?>
-
-            <?php if ($erroFiltro != ""): ?>
-                <div class="ah-error show mb-3" role="alert">
-                    <?php echo htmlspecialchars($erroFiltro); ?>
-                </div>
-            <?php endif; ?>
 
             <div class="ah-inv-grid">
 
@@ -300,8 +226,24 @@ $ligacao->close();
                 <?php endif; ?>
 
             </div>
+
+            <div class="text-center mt-5">
+                <a href="vehicles.php" class="btn btn-ah btn-lg">
+                    Ver todos os veículos
+                </a>
+            </div>
+
         </div>
     </section>
+
+    <!-- ============ RODAPÉ ============ -->
+    <footer class="ah-footer">
+        <div class="container">
+            <div class="ah-footer-bottom">
+                <p class="m-0">&copy; <?php echo date("Y"); ?> Stand Automóvel · Trabalho prático de Segurança em Aplicações Web</p>
+            </div>
+        </div>
+    </footer>
 
 </body>
 

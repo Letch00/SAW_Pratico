@@ -55,6 +55,12 @@ $condicoes = [
     "poor" => "Má"
 ];
 
+// Caixas permitidas (valor na BD => texto mostrado)
+$caixas = [
+    "manual" => "Manual",
+    "automatic" => "Automática"
+];
+
 // Texto curto: letras, números, espaço e . - / +
 function textoValido($texto, $max)
 {
@@ -66,6 +72,11 @@ function textoValido($texto, $max)
 // Se der erro, devolve "" e escreve a mensagem em $erroImagem
 function guardarImagem($ficheiro, &$erroImagem)
 {
+    if ($ficheiro["error"] === UPLOAD_ERR_INI_SIZE || $ficheiro["error"] === UPLOAD_ERR_FORM_SIZE) {
+        $erroImagem = "A imagem não pode ultrapassar 2 MB.";
+        return "";
+    }
+
     if ($ficheiro["error"] !== UPLOAD_ERR_OK || !is_uploaded_file($ficheiro["tmp_name"])) {
         $erroImagem = "Ocorreu um erro no upload da imagem.";
         return "";
@@ -122,6 +133,9 @@ $form = [
     "model" => "",
     "color" => "",
     "fuel" => "",
+    "horsepower" => "",
+    "engine_cc" => "",
+    "transmission" => "manual",
     "year" => "",
     "km" => "",
     "doors" => "",
@@ -210,6 +224,9 @@ try {
             $form["model"] = lerTexto(INPUT_POST, "model");
             $form["color"] = lerTexto(INPUT_POST, "color");
             $form["fuel"] = lerTexto(INPUT_POST, "fuel");
+            $form["horsepower"] = lerTexto(INPUT_POST, "horsepower");
+            $form["engine_cc"] = lerTexto(INPUT_POST, "engine_cc");
+            $form["transmission"] = lerTexto(INPUT_POST, "transmission");
             $form["year"] = lerTexto(INPUT_POST, "year");
             $form["km"] = lerTexto(INPUT_POST, "km");
             $form["doors"] = lerTexto(INPUT_POST, "doors");
@@ -217,6 +234,8 @@ try {
             $form["status"] = lerTexto(INPUT_POST, "status");
             $form["condition_status"] = lerTexto(INPUT_POST, "condition_status");
 
+            $potencia = lerInteiro(INPUT_POST, "horsepower", 1, 2000);
+            $cilindrada = lerInteiro(INPUT_POST, "engine_cc", 0, 10000);
             $ano = lerInteiro(INPUT_POST, "year", 1950, (int) date("Y") + 1);
             $km = lerInteiro(INPUT_POST, "km", 0, 2000000);
             $portas = lerInteiro(INPUT_POST, "doors", 2, 5);
@@ -242,6 +261,18 @@ try {
 
                 $erro = "Combustível inválido (até 30 caracteres).";
 
+            } elseif ($potencia === null) {
+
+                $erro = "Potência inválida (1 a 2000 cv).";
+
+            } elseif ($cilindrada === null) {
+
+                $erro = "Cilindrada inválida (0 a 10000 cm³).";
+
+            } elseif (!array_key_exists($form["transmission"], $caixas)) {
+
+                $erro = "Caixa de velocidades inválida.";
+
             } elseif ($ano === null) {
 
                 $erro = "Ano inválido.";
@@ -266,102 +297,111 @@ try {
 
                 $erro = "Condição inválida.";
 
-            } else {
+            } elseif ($acao == "criar") {
 
-                $imagem = "";
-                $temImagemNova = isset($_FILES["image"]) && $_FILES["image"]["error"] !== UPLOAD_ERR_NO_FILE;
-
-                if ($acao == "editar") {
-
-                    // Imagem atual (fica igual se não for enviada outra)
-                    $stmt = $ligacao->prepare("SELECT image FROM vehicles WHERE id = ?");
-                    $stmt->bind_param("i", $form["id"]);
-                    $stmt->execute();
-                    $atual = $stmt->get_result()->fetch_assoc();
-                    $stmt->close();
-
-                    if (!$atual) {
-                        $erro = "Veículo não encontrado.";
-                    } else {
-                        $imagem = (string) $atual["image"];
-                    }
-                }
-
-                if ($erro == "" && $temImagemNova) {
-
-                    $imagemAntiga = $imagem;
-                    $nomeNovo = guardarImagem($_FILES["image"], $erro);
-
-                    if ($nomeNovo !== "") {
-                        $imagem = $nomeNovo;
-                    }
+                // Imagem opcional
+                $novaImagem = "";
+                if (isset($_FILES["image"]) && $_FILES["image"]["error"] !== UPLOAD_ERR_NO_FILE) {
+                    $novaImagem = guardarImagem($_FILES["image"], $erro);
                 }
 
                 if ($erro == "") {
 
-                    if ($acao == "criar") {
+                    $stmt = $ligacao->prepare("
+                        INSERT INTO vehicles (
+                            brand, model, color, fuel, horsepower, engine_cc, transmission,
+                            year, km, doors, seats, image, status, condition_status
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ");
+                    $stmt->bind_param(
+                        "ssssiisiiiisss",
+                        $form["brand"],
+                        $form["model"],
+                        $form["color"],
+                        $form["fuel"],
+                        $potencia,
+                        $cilindrada,
+                        $form["transmission"],
+                        $ano,
+                        $km,
+                        $portas,
+                        $lugares,
+                        $novaImagem,
+                        $form["status"],
+                        $form["condition_status"]
+                    );
+                    $stmt->execute();
+                    $novoId = (int) $ligacao->insert_id;
+                    $stmt->close();
 
-                        $stmt = $ligacao->prepare("
-                            INSERT INTO vehicles (brand, model, color, fuel, year, km, doors, seats, status, condition_status, image)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        ");
-                        $stmt->bind_param(
-                            "ssssiiiisss",
-                            $form["brand"],
-                            $form["model"],
-                            $form["color"],
-                            $form["fuel"],
-                            $ano,
-                            $km,
-                            $portas,
-                            $lugares,
-                            $form["status"],
-                            $form["condition_status"],
-                            $imagem
-                        );
-                        $stmt->execute();
-                        $novoId = $ligacao->insert_id;
-                        $stmt->close();
+                    registarLog(
+                        $ligacao,
+                        $idAdmin,
+                        "vehicle_created",
+                        "Criou o veículo ID " . $novoId . " (" . $form["brand"] . " " . $form["model"] . ")"
+                    );
 
-                        registarLog(
-                            $ligacao,
-                            $idAdmin,
-                            "vehicle_created",
-                            "Criou o veículo ID " . $novoId . " (" . $form["brand"] . " " . $form["model"] . ")"
-                        );
+                    $_SESSION["sucesso_admin"] = "Veículo adicionado com sucesso.";
+                    header("Location: vehicles.php");
+                    exit;
+                }
 
-                        $_SESSION["sucesso_admin"] = "Veículo adicionado com sucesso.";
+            } else {
 
-                    } else {
+                /* ---------- Editar ---------- */
+                $stmt = $ligacao->prepare("SELECT image FROM vehicles WHERE id = ?");
+                $stmt->bind_param("i", $form["id"]);
+                $stmt->execute();
+                $atual = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+
+                if (!$atual) {
+
+                    $erro = "Veículo não encontrado.";
+
+                } else {
+
+                    $imagemFinal = (string) $atual["image"];
+                    $form["image"] = $imagemFinal;
+
+                    if (isset($_FILES["image"]) && $_FILES["image"]["error"] !== UPLOAD_ERR_NO_FILE) {
+                        $carregada = guardarImagem($_FILES["image"], $erro);
+                        if ($erro == "") {
+                            apagarImagem($imagemFinal);
+                            $imagemFinal = $carregada;
+                        }
+                    }
+
+                    if ($erro == "") {
 
                         $stmt = $ligacao->prepare("
                             UPDATE vehicles
-                            SET brand = ?, model = ?, color = ?, fuel = ?, year = ?, km = ?,
-                                doors = ?, seats = ?, status = ?, condition_status = ?, image = ?
+                            SET brand = ?, model = ?, color = ?, fuel = ?, horsepower = ?, engine_cc = ?,
+                                transmission = ?, year = ?, km = ?, doors = ?, seats = ?, image = ?,
+                                status = ?, condition_status = ?
                             WHERE id = ?
                         ");
                         $stmt->bind_param(
-                            "ssssiiiisssi",
+                            "ssssiisiiiisssi",
                             $form["brand"],
                             $form["model"],
                             $form["color"],
                             $form["fuel"],
+                            $potencia,
+                            $cilindrada,
+                            $form["transmission"],
                             $ano,
                             $km,
                             $portas,
                             $lugares,
+                            $imagemFinal,
                             $form["status"],
                             $form["condition_status"],
-                            $imagem,
                             $form["id"]
                         );
                         $stmt->execute();
                         $stmt->close();
-
-                        // Se foi enviada outra imagem, apaga a antiga
-                        if ($temImagemNova && $imagemAntiga !== $imagem) {
-                            apagarImagem($imagemAntiga);
-                        }
 
                         registarLog(
                             $ligacao,
@@ -371,47 +411,45 @@ try {
                         );
 
                         $_SESSION["sucesso_admin"] = "Veículo atualizado com sucesso.";
+                        header("Location: vehicles.php");
+                        exit;
                     }
-
-                    // Redireciona para evitar reenviar o formulário ao atualizar a página
-                    header("Location: vehicles.php");
-                    exit;
                 }
             }
         }
+    }
 
-    } else {
+    /* ---------- Carregar veículo para edição (GET ?editar=ID) ---------- */
+    if ($_SERVER["REQUEST_METHOD"] == "GET" && lerTexto(INPUT_GET, "editar") !== "") {
 
-        /* ---------- Carregar um veículo para editar (GET ?edit=ID) ---------- */
-        $idEditar = lerInteiro(INPUT_GET, "edit", 1, 2147483647);
+        $idEditar = lerInteiro(INPUT_GET, "editar", 1, 2147483647);
 
         if ($idEditar !== null) {
-
             $stmt = $ligacao->prepare("SELECT * FROM vehicles WHERE id = ?");
             $stmt->bind_param("i", $idEditar);
             $stmt->execute();
-            $linha = $stmt->get_result()->fetch_assoc();
+            $encontrado = $stmt->get_result()->fetch_assoc();
             $stmt->close();
 
-            if ($linha) {
-                foreach ($form as $campo => $valor) {
-                    $form[$campo] = $linha[$campo] ?? "";
-                }
+            if ($encontrado) {
+                $form = $encontrado;
             } else {
                 $erro = "Veículo não encontrado.";
             }
         }
     }
 
-    /* ---------- Listar veículos ---------- */
+    /* ---------- Lista de veículos ---------- */
     $res = $ligacao->query("SELECT * FROM vehicles ORDER BY brand, model");
-    while ($linha = $res->fetch_assoc()) {
-        $veiculos[] = $linha;
+    if ($res) {
+        while ($linha = $res->fetch_assoc()) {
+            $veiculos[] = $linha;
+        }
     }
 
 } catch (Exception $e) {
     error_log("Erro admin/vehicles.php: " . $e->getMessage());
-    $erro = "Não foi possível concluir a operação. Tente novamente mais tarde.";
+    $erro = "Ocorreu um erro ao processar o pedido. Tente novamente.";
 }
 
 $ligacao->close();
@@ -423,54 +461,30 @@ $aEditar = (int) $form["id"] > 0;
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Veículos - Administração</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../assets/bootstrap.min.css">
     <link rel="stylesheet" href="../assets/style.css">
-    <style>
-        .ah-table { width: 100%; border-collapse: collapse; }
-        .ah-table th, .ah-table td {
-            padding: .9rem 1rem;
-            border-bottom: 1px solid var(--ah-line);
-            text-align: left;
-            vertical-align: middle;
-        }
-        .ah-table th {
-            color: var(--ah-muted);
-            font-size: .8rem;
-            text-transform: uppercase;
-            letter-spacing: .06em;
-            font-weight: 600;
-        }
-        .ah-table td { color: var(--ah-silver); }
-        .ah-table tr:hover td { background: var(--ah-surface-2); }
-        .ah-thumb { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; }
-    </style>
 </head>
 
 <body>
 
     <header>
-        <nav class="ah-nav" aria-label="Administração">
+        <nav class="ah-nav" aria-label="Principal">
             <div class="container">
-                <a class="ah-brand" href="index.php" aria-label="Admin">
+                <a class="ah-brand" href="index.php" aria-label="Administração">
                     <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path
+                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
+                                fill="#fff" />
+                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
+                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
+                        </svg>
                     </span>
-                    <span>Admininstração</span>
+                    <span>Stand<b>Automobel</b></span>
                 </a>
-
-                <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <li><a href="index.php">Painel</a></li>
-                    <li><a href="users.php">Utilizadores</a></li>
-                    <li><a href="vehicles.php" class="active">Veículos</a></li>
-                    <li><a href="reservations.php">Test drives</a></li>
-                </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
                     <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>
@@ -485,193 +499,244 @@ $aEditar = (int) $form["id"] > 0;
 
                 <div class="ah-section-head mb-4">
                     <span class="ah-eyebrow">Administração</span>
-                    <h1 class="ah-section-title">Veículos</h1>
-                    <p class="ah-section-sub">Inserir, alterar e eliminar veículos do stock.</p>
+                    <h1 class="ah-section-title">Gerir veículos</h1>
+                    <p class="ah-section-sub">Adicione, edite ou elimine viaturas do inventário do stand.</p>
                 </div>
 
                 <?php if ($sucesso != ""): ?>
                     <div class="ah-form-success show mb-4" role="status">
-                        <?php echo htmlspecialchars($sucesso, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($sucesso); ?>
                     </div>
                 <?php endif; ?>
 
                 <?php if ($erro != ""): ?>
                     <div class="ah-error show mb-4" role="alert">
-                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($erro); ?>
                     </div>
                 <?php endif; ?>
 
-                <!-- Formulário: adicionar / editar -->
+                <!-- Formulário Criar / Editar -->
                 <div class="ah-booking mb-5">
-                    <h2 class="ah-section-title" style="font-size:1.4rem">
-                        <?php echo $aEditar ? "Editar veículo #" . (int) $form["id"] : "Adicionar veículo"; ?>
+                    <h2 class="ah-section-title mb-4" style="font-size:1.5rem">
+                        <?php echo $aEditar ? "Editar veículo #" . (int) $form["id"] : "Adicionar novo veículo"; ?>
                     </h2>
 
-                    <form method="POST" action="vehicles.php" enctype="multipart/form-data" class="row g-3 mt-1" novalidate>
-                        <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
+                    <form method="POST" action="vehicles.php" enctype="multipart/form-data" novalidate>
+                        <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
                         <input type="hidden" name="acao" value="<?php echo $aEditar ? "editar" : "criar"; ?>">
-                        <input type="hidden" name="id" value="<?php echo (int) $form["id"]; ?>">
+                        <?php if ($aEditar): ?>
+                            <input type="hidden" name="id" value="<?php echo (int) $form["id"]; ?>">
+                        <?php endif; ?>
 
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="brand">Marca</label>
-                                <input class="ah-form-control" type="text" id="brand" name="brand" maxlength="50" required
-                                    value="<?php echo htmlspecialchars((string) $form["brand"], ENT_QUOTES, "UTF-8"); ?>">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="brand">Marca</label>
+                                    <input class="ah-form-control" type="text" id="brand" name="brand"
+                                        value="<?php echo htmlspecialchars((string) $form["brand"]); ?>" placeholder="Ex: BMW">
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="model">Modelo</label>
-                                <input class="ah-form-control" type="text" id="model" name="model" maxlength="100" required
-                                    value="<?php echo htmlspecialchars((string) $form["model"], ENT_QUOTES, "UTF-8"); ?>">
+
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="model">Modelo</label>
+                                    <input class="ah-form-control" type="text" id="model" name="model"
+                                        value="<?php echo htmlspecialchars((string) $form["model"]); ?>" placeholder="Ex: 320d">
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="color">Cor</label>
-                                <input class="ah-form-control" type="text" id="color" name="color" maxlength="50" required
-                                    value="<?php echo htmlspecialchars((string) $form["color"], ENT_QUOTES, "UTF-8"); ?>">
+
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="color">Cor</label>
+                                    <input class="ah-form-control" type="text" id="color" name="color"
+                                        value="<?php echo htmlspecialchars((string) $form["color"]); ?>" placeholder="Ex: Preto">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="fuel">Combustível</label>
+                                    <input class="ah-form-control" type="text" id="fuel" name="fuel"
+                                        value="<?php echo htmlspecialchars((string) $form["fuel"]); ?>" placeholder="Ex: Diesel">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="horsepower">Potência (cv)</label>
+                                    <input class="ah-form-control" type="number" id="horsepower" name="horsepower" min="1" max="2000"
+                                        value="<?php echo htmlspecialchars((string) $form["horsepower"]); ?>" placeholder="Ex: 190">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="engine_cc">Cilindrada (cm³)</label>
+                                    <input class="ah-form-control" type="number" id="engine_cc" name="engine_cc" min="0" max="10000"
+                                        value="<?php echo htmlspecialchars((string) $form["engine_cc"]); ?>" placeholder="Ex: 1995 (0 se elétrico)">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="transmission">Caixa</label>
+                                    <select class="ah-form-control" id="transmission" name="transmission">
+                                        <?php foreach ($caixas as $val => $label): ?>
+                                            <option value="<?php echo $val; ?>" <?php echo $form["transmission"] === $val ? "selected" : ""; ?>>
+                                                <?php echo htmlspecialchars($label); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="year">Ano</label>
+                                    <input class="ah-form-control" type="number" id="year" name="year" min="1950" max="<?php echo (int) date("Y") + 1; ?>"
+                                        value="<?php echo htmlspecialchars((string) $form["year"]); ?>" placeholder="Ex: 2022">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="km">Quilómetros</label>
+                                    <input class="ah-form-control" type="number" id="km" name="km" min="0" max="2000000"
+                                        value="<?php echo htmlspecialchars((string) $form["km"]); ?>" placeholder="Ex: 45000">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="doors">Portas</label>
+                                    <input class="ah-form-control" type="number" id="doors" name="doors" min="2" max="5"
+                                        value="<?php echo htmlspecialchars((string) $form["doors"]); ?>" placeholder="Ex: 5">
+                                </div>
+                            </div>
+
+                            <div class="col-md-3">
+                                <div class="ah-form-group mb-0">
+                                    <label for="seats">Lugares</label>
+                                    <input class="ah-form-control" type="number" id="seats" name="seats" min="2" max="9"
+                                        value="<?php echo htmlspecialchars((string) $form["seats"]); ?>" placeholder="Ex: 5">
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="status">Estado</label>
+                                    <select class="ah-form-control" id="status" name="status">
+                                        <?php foreach ($estados as $val => $label): ?>
+                                            <option value="<?php echo $val; ?>" <?php echo $form["status"] === $val ? "selected" : ""; ?>>
+                                                <?php echo htmlspecialchars($label); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="condition_status">Condição</label>
+                                    <select class="ah-form-control" id="condition_status" name="condition_status">
+                                        <?php foreach ($condicoes as $val => $label): ?>
+                                            <option value="<?php echo $val; ?>" <?php echo $form["condition_status"] === $val ? "selected" : ""; ?>>
+                                                <?php echo htmlspecialchars($label); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <div class="ah-form-group mb-0">
+                                    <label for="image">Imagem (JPG, PNG, WEBP · máx. 2 MB)</label>
+                                    <input class="ah-form-control" type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp">
+                                </div>
                             </div>
                         </div>
 
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="fuel">Combustível</label>
-                                <input class="ah-form-control" type="text" id="fuel" name="fuel" maxlength="30" required
-                                    value="<?php echo htmlspecialchars((string) $form["fuel"], ENT_QUOTES, "UTF-8"); ?>">
-                            </div>
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <div class="ah-form-group mb-0">
-                                <label for="year">Ano</label>
-                                <input class="ah-form-control" type="number" id="year" name="year" min="1950" max="<?php echo (int) date("Y") + 1; ?>" required
-                                    value="<?php echo htmlspecialchars((string) $form["year"], ENT_QUOTES, "UTF-8"); ?>">
-                            </div>
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <div class="ah-form-group mb-0">
-                                <label for="km">Km</label>
-                                <input class="ah-form-control" type="number" id="km" name="km" min="0" max="2000000" required
-                                    value="<?php echo htmlspecialchars((string) $form["km"], ENT_QUOTES, "UTF-8"); ?>">
-                            </div>
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <div class="ah-form-group mb-0">
-                                <label for="doors">Portas</label>
-                                <input class="ah-form-control" type="number" id="doors" name="doors" min="2" max="5" required
-                                    value="<?php echo htmlspecialchars((string) $form["doors"], ENT_QUOTES, "UTF-8"); ?>">
-                            </div>
-                        </div>
-                        <div class="col-md-2 col-6">
-                            <div class="ah-form-group mb-0">
-                                <label for="seats">Lugares</label>
-                                <input class="ah-form-control" type="number" id="seats" name="seats" min="1" max="9" required
-                                    value="<?php echo htmlspecialchars((string) $form["seats"], ENT_QUOTES, "UTF-8"); ?>">
-                            </div>
-                        </div>
-
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="status">Estado</label>
-                                <select class="ah-form-control" id="status" name="status">
-                                    <?php foreach ($estados as $valor => $texto): ?>
-                                        <option value="<?php echo $valor; ?>" <?php echo $form["status"] === $valor ? "selected" : ""; ?>>
-                                            <?php echo $texto; ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="condition_status">Condição</label>
-                                <select class="ah-form-control" id="condition_status" name="condition_status">
-                                    <?php foreach ($condicoes as $valor => $texto): ?>
-                                        <option value="<?php echo $valor; ?>" <?php echo $form["condition_status"] === $valor ? "selected" : ""; ?>>
-                                            <?php echo $texto; ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="ah-form-group mb-0">
-                                <label for="image">Imagem (JPG, PNG ou WEBP, até 2 MB)</label>
-                                <input class="ah-form-control" type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp">
-                            </div>
-                        </div>
-
-                        <div class="col-12 d-flex gap-2">
+                        <div class="d-flex gap-2 mt-4">
                             <button type="submit" class="btn btn-ah">
                                 <?php echo $aEditar ? "Guardar alterações" : "Adicionar veículo"; ?>
                             </button>
                             <?php if ($aEditar): ?>
-                                <a href="vehicles.php" class="btn btn-ghost">Cancelar</a>
+                                <a href="vehicles.php" class="btn btn-ghost">Cancelar edição</a>
                             <?php endif; ?>
                         </div>
                     </form>
                 </div>
 
-                <!-- Lista de veículos -->
-                <div class="ah-booking" style="padding:0;overflow:hidden">
-                    <div class="table-responsive">
-                        <table class="ah-table">
-                            <thead>
-                                <tr>
-                                    <th>ID</th>
-                                    <th>Foto</th>
-                                    <th>Veículo</th>
-                                    <th>Ano</th>
-                                    <th>Km</th>
-                                    <th>Combustível</th>
-                                    <th>Estado</th>
-                                    <th>Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php if (count($veiculos) === 0): ?>
-                                    <tr>
-                                        <td colspan="8">Ainda não há veículos.</td>
-                                    </tr>
-                                <?php endif; ?>
+                <!-- Tabela de Veículos -->
+                <div class="ah-booking">
+                    <h2 class="ah-section-title mb-4" style="font-size:1.5rem">
+                        Inventário (<?php echo count($veiculos); ?>)
+                    </h2>
 
-                                <?php foreach ($veiculos as $v): ?>
-                                    <?php
-                                    $idV = (int) $v["id"];
-                                    $nomeVeiculo = $v["brand"] . " " . $v["model"];
-                                    // Só mostra a imagem que o admin escolheu (se não houver, não mostra nenhuma)
-                                    $foto = !empty($v["image"]) ? "../assets/images/" . basename($v["image"]) : "";
-                                    ?>
+                    <?php if (empty($veiculos)): ?>
+                        <p class="mb-0" style="color:var(--ah-muted)">Ainda não existem veículos registados.</p>
+                    <?php else: ?>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-hover align-middle mb-0" style="--bs-table-bg:transparent">
+                                <thead>
                                     <tr>
-                                        <td>#<?php echo $idV; ?></td>
-                                        <td>
-                                            <?php if ($foto !== ""): ?>
-                                                <img class="ah-thumb" src="<?php echo htmlspecialchars($foto, ENT_QUOTES, "UTF-8"); ?>" alt="<?php echo htmlspecialchars($nomeVeiculo, ENT_QUOTES, "UTF-8"); ?>" loading="lazy">
-                                            <?php else: ?>
-                                                <span style="color:var(--ah-muted)">Sem imagem</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td style="color:var(--ah-white);font-weight:600"><?php echo htmlspecialchars($nomeVeiculo, ENT_QUOTES, "UTF-8"); ?></td>
-                                        <td><?php echo (int) $v["year"]; ?></td>
-                                        <td><?php echo number_format((int) $v["km"], 0, ",", "."); ?></td>
-                                        <td><?php echo htmlspecialchars($v["fuel"], ENT_QUOTES, "UTF-8"); ?></td>
-                                        <td><?php echo htmlspecialchars($estados[$v["status"]] ?? (string) $v["status"], ENT_QUOTES, "UTF-8"); ?></td>
-                                        <td>
-                                            <div class="d-flex gap-2">
-                                                <a href="vehicles.php?edit=<?php echo $idV; ?>" class="btn btn-ghost btn-sm">Editar</a>
-                                                <form method="POST" action="vehicles.php" onsubmit="return confirm('Eliminar este veículo?');">
-                                                    <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
-                                                    <input type="hidden" name="acao" value="apagar">
-                                                    <input type="hidden" name="id" value="<?php echo $idV; ?>">
-                                                    <button type="submit" class="btn btn-ah btn-sm">Eliminar</button>
-                                                </form>
-                                            </div>
-                                        </td>
+                                        <th>ID</th>
+                                        <th>Foto</th>
+                                        <th>Veículo</th>
+                                        <th>Motor / Caixa</th>
+                                        <th>Ano / Km</th>
+                                        <th>Estado</th>
+                                        <th class="text-end">Ações</th>
                                     </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($veiculos as $v): ?>
+                                        <?php $foto = !empty($v["image"]) ? "../assets/images/" . basename($v["image"]) : ""; ?>
+                                        <tr>
+                                            <td>#<?php echo (int) $v["id"]; ?></td>
+                                            <td>
+                                                <?php if ($foto !== ""): ?>
+                                                    <img src="<?php echo htmlspecialchars($foto); ?>" alt="" width="64" height="48" style="object-fit:cover;border-radius:8px">
+                                                <?php else: ?>
+                                                    <span style="color:var(--ah-muted);font-size:.85rem">Sem foto</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <strong><?php echo htmlspecialchars($v["brand"] . " " . $v["model"]); ?></strong><br>
+                                                <small style="color:var(--ah-muted)"><?php echo htmlspecialchars($v["color"]); ?> · <?php echo (int) $v["doors"]; ?>p / <?php echo (int) $v["seats"]; ?>l</small>
+                                            </td>
+                                            <td>
+                                                <?php echo htmlspecialchars($v["fuel"]); ?> · <?php echo (int) $v["horsepower"]; ?> cv<br>
+                                                <small style="color:var(--ah-muted)">
+                                                    <?php echo number_format((int) $v["engine_cc"], 0, ",", "."); ?> cm³ · <?php echo htmlspecialchars($caixas[$v["transmission"]] ?? $v["transmission"]); ?>
+                                                </small>
+                                            </td>
+                                            <td>
+                                                <?php echo (int) $v["year"]; ?><br>
+                                                <small style="color:var(--ah-muted)"><?php echo number_format((int) $v["km"], 0, ",", "."); ?> km</small>
+                                            </td>
+                                            <td>
+                                                <span class="ah-badge <?php echo $v["status"] === "available" ? "new" : ""; ?>" style="position:static;display:inline-block">
+                                                    <?php echo htmlspecialchars($estados[$v["status"]] ?? $v["status"]); ?>
+                                                </span>
+                                            </td>
+                                            <td class="text-end">
+                                                <div class="d-inline-flex gap-2">
+                                                    <a href="vehicles.php?editar=<?php echo (int) $v["id"]; ?>" class="btn btn-ghost btn-sm">Editar</a>
+                                                    <form method="POST" action="vehicles.php" class="d-inline">
+                                                        <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                                        <input type="hidden" name="acao" value="apagar">
+                                                        <input type="hidden" name="id" value="<?php echo (int) $v["id"]; ?>">
+                                                        <button type="submit" class="btn btn-ah btn-sm" onclick="return confirm('Eliminar este veículo?')">Eliminar</button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
             </div>

@@ -57,6 +57,13 @@ if ($filtroData !== "" && ($dataObj === false || $dataObj->format("Y-m-d") !== $
 }
 
 try {
+    $ligacao->query("
+    UPDATE reservations
+    SET status = 'completed'
+    WHERE status = 'active'
+      AND DATE_ADD(CONCAT(reservation_date, ' ', reservation_time), INTERVAL 1 HOUR) <= NOW()
+");
+
     $sql = "
         SELECT r.id,r.reservation_date,r.reservation_time,r.status,v.brand,v.model,u.name,u.email
         FROM reservations r
@@ -96,10 +103,6 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Test drives - Administração</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -134,15 +137,8 @@ $ligacao->close();
                     <span class="ah-brand-mark" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
                     </span>
-                    <span>Administração</span>
+                    <span>Stand<b>Automobel</b></span>
                 </a>
-
-                <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <li><a href="index.php">Painel</a></li>
-                    <li><a href="users.php">Utilizadores</a></li>
-                    <li><a href="vehicles.php">Veículos</a></li>
-                    <li><a href="reservations.php" class="active">Test drives</a></li>
-                </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
                     <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>

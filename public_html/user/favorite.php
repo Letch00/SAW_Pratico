@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 
@@ -10,7 +9,7 @@ if (!isset($_SESSION["user_id"])) {
 require __DIR__ . "/../../config/database.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    header("Location: vehicles.php");
+    header("Location: ../vehicles.php");
     exit;
 }
 
@@ -71,8 +70,12 @@ try {
 
     $ligacao->close();
 
-    // Voltar aos detalhes do veículo
-    header("Location: ../detail.php?id=" . $vehicleId);
+    // Voltar à página de onde veio o pedido (só valores fixos, nunca um URL vindo do utilizador)
+    if (($_POST["voltar"] ?? "") === "favorites") {
+        header("Location: favorites.php");
+    } else {
+        header("Location: ../detail.php?id=" . $vehicleId);
+    }
     exit;
 
 } catch (mysqli_sql_exception $e) {

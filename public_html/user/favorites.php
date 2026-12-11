@@ -66,10 +66,6 @@ $ligacao->close();
 <html lang="pt-PT">
 <main style="min-height: 105vh;">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Os meus favoritos - StandAutomobel</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -96,7 +92,7 @@ $ligacao->close();
 
             <ul class="ah-nav-links ah-nav-desktop" role="list">
                 <li><a href="../index.php">Início</a></li>
-                <li><a href="vehicles.php">Veículos</a></li>
+                <li><a href="../vehicles.php">Veículos</a></li>
                 <li><a href="reservations.php">As minhas reservas</a></li>
                 <li><a href="favorites.php">Favoritos</a></li>
             </ul>
@@ -143,7 +139,7 @@ $ligacao->close();
 
                     <div class="ah-booking">
                         <p>Ainda não adicionaste veículos aos favoritos.</p>
-                        <a href="vehicles.php" class="btn btn-ah">
+                        <a href="../vehicles.php" class="btn btn-ah">
                             Consultar veículos
                         </a>
                     </div>

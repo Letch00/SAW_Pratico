@@ -92,10 +92,6 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Utilizadores - Administração</title>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -150,15 +146,9 @@ $ligacao->close();
                             <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
                         </svg>
                     </span>
-                    <span>Administração</span>
+                    <span>Stand<b>Automobel</b></span>
                 </a>
 
-                <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <li><a href="index.php">Painel</a></li>
-                    <li><a href="users.php" class="active">Utilizadores</a></li>
-                    <li><a href="vehicles.php">Veículos</a></li>
-                    <li><a href="reservations.php">Test drives</a></li>
-                </ul>
 
                 <div class="ah-nav-cta ah-nav-desktop">
                     <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>

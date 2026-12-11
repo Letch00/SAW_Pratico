@@ -1,5 +1,10 @@
-
 <?php
+session_set_cookie_params([
+    "lifetime" => 0,
+    "path" => "/",
+    "httponly" => true,
+    "samesite" => "Lax"
+]);
 session_start();
 
 header("Content-Type: application/json; charset=UTF-8");
@@ -17,12 +22,33 @@ if (!isset($_SESSION["user_id"])) {
     responder(false, "Tens de iniciar sessão.", 401);
 }
 
+// Session hijacking: IP e browser têm de ser os do login
+if (
+    isset($_SESSION["ip"]) &&
+    (
+        $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
+        ($_SESSION["agent"] ?? "") !== ($_SERVER["HTTP_USER_AGENT"] ?? "")
+    )
+) {
+    session_unset();
+    session_destroy();
+    responder(false, "Sessão inválida. Inicia sessão novamente.", 401);
+}
+
+// Só clientes reservam test drives
+if (($_SESSION["role"] ?? "") === "admin") {
+    responder(false, "Os administradores não podem reservar.", 403);
+}
+
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     responder(false, "Pedido inválido.", 405);
 }
 
 require __DIR__ . "/../../config/database.php";
 require __DIR__ . "/../../config/logs.php";
+
+// Garante que erros da BD (ex.: reserva repetida) lançam exceção em qualquer versão do PHP
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 $csrf = $_POST["csrf"] ?? "";
 
