@@ -30,7 +30,7 @@ if (
 
 
 // O id vem SEMPRE da sessão: cada utente só vê as suas reservas
-$idUtilizador = (int) $_SESSION["user_id"];
+$idUser = (int) $_SESSION["user_id"];
 $nome = $_SESSION["name"] ?? "Cliente";
 
 $reservas = [];
@@ -60,7 +60,7 @@ $ligacao->query("
         WHERE r.user_id = ?
         ORDER BY r.reservation_date DESC, r.reservation_time DESC
     ");
-    $query->bind_param("i", $idUtilizador);
+    $query->bind_param("i", $idUser);
     $query->execute();
     $resultado = $query->get_result();
 
@@ -80,7 +80,7 @@ $navFotoUrl = "";
 $navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
 
 $queryNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
-$queryNav->bind_param("i", $idUtilizador); // Nota: em favorites.php a variável chama-se $userId
+$queryNav->bind_param("i", $idUser); // Nota: em favorites.php a variável chama-se $userId
 $queryNav->execute();
 $navUser = $queryNav->get_result()->fetch_assoc();
 $queryNav->close();
@@ -172,26 +172,26 @@ $ligacao->close();
                                                 <?php echo htmlspecialchars($textoEstado); ?>
                                             </span>
                                             <div class="ah-spec-row" style="margin:0"><?php if (
-    $r["status"] === "active" &&
-    strtotime($r["reservation_date"] . " " . $r["reservation_time"]) > time()
-): ?>
-
-    <form method="POST" action="cancel_reservation.php" class="mt-3">
-
-        <input type="hidden" name="csrf"
-            value="<?php echo htmlspecialchars($_SESSION["csrf"] ?? "", ENT_QUOTES, "UTF-8"); ?>">
-
-        <input type="hidden" name="reservation_id"
-            value="<?php echo (int) $r["id"]; ?>">
-
-        <button type="submit" class="btn btn-ghost btn-sm w-100"
-            onclick="return confirm('Tens a certeza de que pretendes cancelar esta reserva?')">
-            Cancelar reserva
-        </button>
-
-    </form>
-
-<?php endif; ?></div>
+                                                $r["status"] === "active" &&
+                                                strtotime($r["reservation_date"] . " " . $r["reservation_time"]) > time()
+                                            ): ?>
+                                            
+                                                <form method="POST" action="cancel_reservation.php" class="mt-3">
+                                                                                    
+                                                    <input type="hidden" name="csrf"
+                                                        value="<?php echo htmlspecialchars($_SESSION["csrf"] ?? "", ENT_QUOTES, "UTF-8"); ?>">
+                                                                                    
+                                                    <input type="hidden" name="reservation_id"
+                                                        value="<?php echo (int) $r["id"]; ?>">
+                                                                                    
+                                                    <button type="submit" class="btn btn-ghost btn-sm w-100"
+                                                        onclick="return confirm('Tens a certeza de que pretendes cancelar esta reserva?')">
+                                                        Cancelar reserva
+                                                    </button>
+                                                                                    
+                                                </form>
+                                                                                    
+                                            <?php endif; ?></div>
                                         </div>
                                     </div>
 

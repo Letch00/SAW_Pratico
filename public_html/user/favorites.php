@@ -15,7 +15,7 @@ if (empty($_SESSION["csrf"])) {
     $_SESSION["csrf"] = bin2hex(random_bytes(32));
 }
 
-$favoritos = [];
+$favorites = [];
 
 try {
     $query = $ligacao->prepare("
@@ -32,7 +32,7 @@ try {
     $resultado = $query->get_result();
 
     while ($linha = $resultado->fetch_assoc()) {
-        $favoritos[] = $linha;
+        $favorites[] = $linha;
     }
 
     $query->close();

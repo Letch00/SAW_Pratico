@@ -10,11 +10,11 @@ session_set_cookie_params([
 ]);
 session_start();
 
-$autenticado = isset($_SESSION["user_id"]);
+$authenticated = isset($_SESSION["user_id"]);
 
 // Session hijacking: IP e browser têm de ser os do login
 if (
-    $autenticado &&
+    $authenticated &&
     isset($_SESSION["ip"]) &&
     (
         $_SESSION["ip"] !== $_SERVER["REMOTE_ADDR"] ||
@@ -23,65 +23,65 @@ if (
 ) {
     session_unset();
     session_destroy();
-    $autenticado = false;
+    $authenticated = false;
 }
 
-$eAdmin = $autenticado && ($_SESSION["role"] ?? "") == "admin";
+$isAdmin = $authenticated && ($_SESSION["role"] ?? "") == "admin";
 
 // O id do veículo vem do URL (detail.php?id=3) e é validado
-$idVeiculo = lerInteiro(INPUT_GET, "id", 1, 2147483647);
+$idVehicle = readInteger(INPUT_GET, "id", 1, 2147483647);
 
-if ($idVeiculo === null) {
+if ($idVehicle === null) {
     header("Location: index.php#inventory");
     exit;
 }
 
 // Horas de test drive (só há uma pessoa para acompanhar)
-$horas = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00"];
+$hours = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00"];
 
-$caixas = [
+$transmissions = [
     "manual" => "Manual",
     "automatic" => "Automática"
 ];
 
-$erro = "";
-$sucesso = "";
-$veiculo = null;
-$favorito = false;
-$ocupados = []; // horários já reservados: data => [horas]
+$error = "";
+$success = "";
+$vehicle = null;
+$favorite = false;
+$unavailable = []; // horários já reservados: data => [horas]
 
-if ($autenticado) {
+if ($authenticated) {
     // Token CSRF dos formulários (reservar e favoritos)
     if (empty($_SESSION["csrf"])) {
         $_SESSION["csrf"] = bin2hex(random_bytes(32));
     }
 
-    $sucesso = $_SESSION["sucesso_reserva"] ?? "";
-    $erro = $_SESSION["erro_reserva"] ?? "";
+    $success = $_SESSION["sucesso_reserva"] ?? "";
+    $error = $_SESSION["erro_reserva"] ?? "";
     unset($_SESSION["sucesso_reserva"], $_SESSION["erro_reserva"]);
 }
 
 try {
 
     // Quem não tem sessão só recebe da BD marca, modelo, estado, ano e imagem
-    if ($autenticado) {
+    if ($authenticated) {
         $query = $ligacao->prepare("SELECT * FROM vehicles WHERE id = ?");
     } else {
         $query = $ligacao->prepare("SELECT id, brand, model, year, image FROM vehicles WHERE id = ?");
     }
 
-    $query->bind_param("i", $idVeiculo);
+    $query->bind_param("i", $idVehicle);
     $query->execute();
-    $veiculo = $query->get_result()->fetch_assoc();
+    $vehicle = $query->get_result()->fetch_assoc();
     $query->close();
 
-    if ($veiculo && $autenticado) {
-        $idUtilizador = (int) $_SESSION["user_id"];
+    if ($vehicle && $authenticated) {
+        $idUser = (int) $_SESSION["user_id"];
 
         $query = $ligacao->prepare("SELECT id FROM favorites WHERE user_id = ? AND vehicle_id = ?");
-        $query->bind_param("ii", $idUtilizador, $idVeiculo);
+        $query->bind_param("ii", $idUser, $idVehicle);
         $query->execute();
-        $favorito = $query->get_result()->fetch_assoc() !== null;
+        $favorite = $query->get_result()->fetch_assoc() !== null;
         $query->close();
 
         // Horários de test drive já ocupados (só data e hora)
@@ -90,8 +90,8 @@ try {
             FROM reservations
             WHERE status = 'active' AND reservation_date >= CURDATE()
         ");
-        while ($linha = $res->fetch_assoc()) {
-            $ocupados[$linha["reservation_date"]][] = substr($linha["reservation_time"], 0, 5);
+        while ($row = $res->fetch_assoc()) {
+            $unavailable[$row["reservation_date"]][] = substr($row["reservation_time"], 0, 5);
         }
 
         // Buscar foto e inicial para o avatar da navbar
@@ -99,7 +99,7 @@ try {
         $navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
 
         $queryNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
-        $queryNav->bind_param("i", $idUtilizador);
+        $queryNav->bind_param("i", $idUser);
         $queryNav->execute();
         $navUser = $queryNav->get_result()->fetch_assoc();
         $queryNav->close();
@@ -115,19 +115,19 @@ try {
 
 } catch (Exception $e) {
     error_log("Erro detail.php: " . $e->getMessage());
-    $erro = "Não foi possível carregar o veículo. Tente novamente mais tarde.";
+    $error = "Não foi possível carregar o veículo. Tente novamente mais tarde.";
 }
 
 $ligacao->close();
 
-if (!$veiculo && $erro == "") {
+if (!$vehicle && $error == "") {
     header("Location: index.php#inventory");
     exit;
 }
 
-$nomeVeiculo = $veiculo ? $veiculo["brand"] . " " . $veiculo["model"] : "Veículo";
-$foto = ($veiculo && !empty($veiculo["image"])) ? "assets/images/" . basename($veiculo["image"]) : "";
-$disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
+$vehicleName = $vehicle ? $vehicle["brand"] . " " . $vehicle["model"] : "Veículo";
+$photo = ($vehicle && !empty($vehicle["image"])) ? "assets/images/" . basename($vehicle["image"]) : "";
+$available = $vehicle && $authenticated && $vehicle["status"] === "disponível";
 
 ?>
 <!DOCTYPE html>
@@ -136,7 +136,7 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?php echo htmlspecialchars($nomeVeiculo, ENT_QUOTES, "UTF-8"); ?> - StandAutomobel</title>
+    <title><?php echo htmlspecialchars($vehicleName, ENT_QUOTES, "UTF-8"); ?> - StandAutomobel</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -155,37 +155,36 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
     <main>
         <section class="ah-section">
             <div class="container">
-
                 <div class="ah-section-head mb-4">
                     <span class="ah-eyebrow">Detalhes do veículo</span>
-                    <h1 class="ah-section-title"><?php echo htmlspecialchars($nomeVeiculo, ENT_QUOTES, "UTF-8"); ?></h1>
+                    <h1 class="ah-section-title"><?php echo htmlspecialchars($vehicleName, ENT_QUOTES, "UTF-8"); ?></h1>
                     <p class="ah-section-sub">
-                        <a href="<?php echo $autenticado && !$eAdmin ? "vehicles.php" : "index.php#inventory"; ?>">&larr;
+                        <a href="<?php echo $authenticated && !$isAdmin ? "vehicles.php" : "index.php#inventory"; ?>">&larr;
                             Voltar aos veículos</a>
                     </p>
                 </div>
 
-                <?php if ($sucesso != ""): ?>
+                <?php if ($success != ""): ?>
                     <div class="ah-form-success show mb-4" role="status">
-                        <?php echo htmlspecialchars($sucesso, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($success, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
 
-                <?php if ($erro != ""): ?>
+                <?php if ($error != ""): ?>
                     <div class="ah-error show mb-4" role="alert">
-                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($error, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
 
-                <?php if ($veiculo): ?>
+                <?php if ($vehicle): ?>
                     <div class="row g-4 align-items-start">
 
-                        <!-- Coluna Esquerda: Apenas a Imagem -->
+                        <!-- imagem a esquerda -->
                         <div class="col-lg-7">
                             <div class="ah-booking" style="padding:0;overflow:hidden">
-                                <?php if ($foto !== ""): ?>
-                                    <img src="<?php echo htmlspecialchars($foto, ENT_QUOTES, "UTF-8"); ?>"
-                                        alt="<?php echo htmlspecialchars($nomeVeiculo, ENT_QUOTES, "UTF-8"); ?>"
+                                <?php if ($photo !== ""): ?>
+                                    <img src="<?php echo htmlspecialchars($photo, ENT_QUOTES, "UTF-8"); ?>"
+                                        alt="<?php echo htmlspecialchars($vehicleName, ENT_QUOTES, "UTF-8"); ?>"
                                         style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block">
                                 <?php else: ?>
                                     <div
@@ -193,13 +192,11 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                                         Sem imagem</div>
                                 <?php endif; ?>
                             </div>
-
                         </div>
-
-                        <!-- Coluna Direita: Quer ver mais / Reservar -->
+                        <!--  Reservar -->
                         <div class="col-lg-5">
 
-                            <?php if (!$autenticado): ?>
+                            <?php if (!$authenticated): ?>
                                 <div class="ah-booking mb-4">
                                     <h2 class="ah-section-title" style="font-size:1.4rem">Quer ver mais?</h2>
                                     <p style="color:var(--ah-muted)">
@@ -211,11 +208,11 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                                         <a href="register.php" class="btn btn-ghost">Registar</a>
                                     </div>
                                 </div>
-                            <?php elseif (!$eAdmin): ?>
+                            <?php elseif (!$isAdmin): ?>
                                 <div class="ah-booking mb-4">
                                     <h2 class="ah-section-title" style="font-size:1.4rem">Reservar test drive</h2>
 
-                                    <?php if (!$disponivel): ?>
+                                    <?php if (!$available): ?>
                                         <p style="color:var(--ah-muted)">Este veículo não está disponível para test drive.</p>
                                     <?php endif; ?>
 
@@ -225,28 +222,28 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                                         novalidate>
                                         <input type="hidden" name="csrf"
                                             value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
-                                        <input type="hidden" name="vehicle_id" value="<?php echo (int) $idVeiculo; ?>">
+                                        <input type="hidden" name="vehicle_id" value="<?php echo (int) $idVehicle; ?>">
 
                                         <div class="col-12">
                                             <div class="ah-form-group mb-0">
                                                 <label for="data">Data</label>
                                                 <input class="ah-form-control" type="date" id="data" name="data"
-                                                    min="<?php echo date("Y-m-d"); ?>" <?php echo $disponivel ? "" : "disabled"; ?>>
+                                                    min="<?php echo date("Y-m-d"); ?>" <?php echo $available ? "" : "disabled"; ?>>
                                             </div>
                                         </div>
                                         <div class="col-12">
                                             <div class="ah-form-group mb-0">
                                                 <label for="hora">Hora</label>
-                                                <select class="ah-form-control" id="hora" name="hora" <?php echo $disponivel ? "" : "disabled"; ?>>
+                                                <select class="ah-form-control" id="hora" name="hora" <?php echo $available ? "" : "disabled"; ?>>
                                                     <option value="">Escolha a hora</option>
-                                                    <?php foreach ($horas as $h): ?>
+                                                    <?php foreach ($hours as $h): ?>
                                                         <option value="<?php echo $h; ?>"><?php echo $h; ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
                                             </div>
                                         </div>
                                         <div class="col-12">
-                                            <button type="submit" class="btn btn-ah w-100" <?php echo $disponivel ? "" : "disabled"; ?>>
+                                            <button type="submit" class="btn btn-ah w-100" <?php echo $available ? "" : "disabled"; ?>>
                                                 Reservar test drive
                                             </button>
                                         </div>
@@ -255,24 +252,21 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                                     <form method="POST" action="user/favorite.php" class="mt-2">
                                         <input type="hidden" name="csrf"
                                             value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
-                                        <input type="hidden" name="vehicle_id" value="<?php echo (int) $idVeiculo; ?>">
+                                        <input type="hidden" name="vehicle_id" value="<?php echo (int) $idVehicle; ?>">
                                         <input type="hidden" name="voltar" value="detail">
                                         <button type="submit" class="btn btn-ghost w-100">
-                                            <?php echo $favorito ? "Remover dos favoritos" : "Adicionar aos favoritos"; ?>
+                                            <?php echo $favorite ? "Remover dos favoritos" : "Adicionar aos favoritos"; ?>
                                         </button>
                                     </form>
                                 </div>
                             <?php endif; ?>
-
-
                         </div>
-
                     </div>
 
                     <?php
 
-                    // Ícones
-                    $icones = [
+                    // Ícones para as specs do veículo
+                    $icons = [
 
                         "car" => '<path d="M5 13l1.5-4A2 2 0 0 1 8.4 8h7.2a2 2 0 0 1 1.9 1.3L19 13v4h-2v-1H7v1H5z"/>',
                         "calendar" => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -288,26 +282,25 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                         "info" => '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'
                     ];
 
-                    // Visitante: só marca, modelo e ano. Cliente/admin: tudo.
-                    // Visitante: só marca, modelo e ano. Cliente/admin: tudo.
+                    // Visitante  só marca, modelo e ano. Cliente/admin: tudo.
                     $specs = [
-                        ["car", "Marca", $veiculo["brand"]],
-                        ["car", "Modelo", $veiculo["model"]],
-                        ["calendar", "Ano", (string) (int) $veiculo["year"]],
+                        ["car", "Marca", $vehicle["brand"]],
+                        ["car", "Modelo", $vehicle["model"]],
+                        ["calendar", "Ano", (string) (int) $vehicle["year"]],
                     ];
 
-                    if ($autenticado) {
-                        $specs[] = ["info", "Estado", $veiculo["status"]];
-                        $specs[] = ["gauge", "Quilómetros", number_format((int) $veiculo["km"], 0, ",", ".") . " km"];
-                        $specs[] = ["bolt", "Combustível", $veiculo["fuel"]];
-                        $specs[] = ["bolt", "Potência", (int) $veiculo["horsepower"] . " cv"];
-                        $specs[] = ["engine", "Cilindrada", number_format((int) $veiculo["engine_cc"], 0, ",", ".") . " cm³"];
-                        $specs[] = ["gear", "Caixa", $caixas[$veiculo["transmission"]] ?? (string) $veiculo["transmission"]];
-                        $specs[] = ["color", "Cor", $veiculo["color"]];
-                        $specs[] = ["door", "Portas", (string) (int) $veiculo["doors"]];
-                        $specs[] = ["seat", "Lugares", (string) (int) $veiculo["seats"]];
-                        $specs[] = ["check", "Condição", $veiculo["condition_status"]];
-                        $specs[] = ["euro-sign", "Preço", number_format((float) $veiculo["price"], 2, ",", ".") . " €"];
+                    if ($authenticated) {
+                        $specs[] = ["info", "Estado", $vehicle["status"]];
+                        $specs[] = ["gauge", "Quilómetros", number_format((int) $vehicle["km"], 0, ",", ".") . " km"];
+                        $specs[] = ["bolt", "Combustível", $vehicle["fuel"]];
+                        $specs[] = ["bolt", "Potência", (int) $vehicle["horsepower"] . " cv"];
+                        $specs[] = ["engine", "Cilindrada", number_format((int) $vehicle["engine_cc"], 0, ",", ".") . " cm³"];
+                        $specs[] = ["gear", "Caixa", $transmissions[$vehicle["transmission"]] ?? (string) $vehicle["transmission"]];
+                        $specs[] = ["color", "Cor", $vehicle["color"]];
+                        $specs[] = ["door", "Portas", (string) (int) $vehicle["doors"]];
+                        $specs[] = ["seat", "Lugares", (string) (int) $vehicle["seats"]];
+                        $specs[] = ["check", "Condição", $vehicle["condition_status"]];
+                        $specs[] = ["euro-sign", "Preço", number_format((float) $vehicle["price"], 2, ",", ".") . " €"];
                     }
                     ?>
 
@@ -317,7 +310,7 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
                             <?php foreach ($specs as $spec): ?>
                                 <div class="ah-spec-item">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2"><?php echo $icones[$spec[0]]; ?></svg>
+                                        stroke-width="2"><?php echo $icons[$spec[0]]; ?></svg>
                                     <span>
                                         <small><?php echo htmlspecialchars($spec[1], ENT_QUOTES, "UTF-8"); ?></small>
                                         <strong><?php echo htmlspecialchars((string) $spec[2], ENT_QUOTES, "UTF-8"); ?></strong>
@@ -334,98 +327,98 @@ $disponivel = $veiculo && $autenticado && $veiculo["status"] === "disponível";
     </main>
 
     <script>
-        const OCUPADOS = <?php echo json_encode($ocupados, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-        const HORAS = <?php echo json_encode($horas); ?>;
+        const UNAVAILABLE = <?php echo json_encode($unavailable, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        const HOURS = <?php echo json_encode($hours); ?>;
 
         // Mostra só as horas livres para o dia escolhido
-        function atualizarHoras() {
-            const campoData = document.getElementById("data");
-            const campoHora = document.getElementById("hora");
-            if (!campoData || !campoHora) return;
+        function updateHours() {
+            const dateField = document.getElementById("data");
+            const hourField = document.getElementById("hora");
+            if (!dateField || !hourField) return;
 
-            const data = campoData.value;
-            const ocupadas = OCUPADOS[data] || [];
-            const agora = new Date();
-            const escolhida = campoHora.value;
+            const date = dateField.value;
+            const booked = UNAVAILABLE[date] || [];
+            const now = new Date();
+            const selected = hourField.value;
 
-            campoHora.innerHTML = "";
-            const primeira = document.createElement("option");
-            primeira.value = "";
-            primeira.textContent = data ? "Escolha a hora" : "Escolha primeiro a data";
-            campoHora.appendChild(primeira);
+            hourField.innerHTML = "";
+            const firstOption = document.createElement("option");
+            firstOption.value = "";
+            firstOption.textContent = date ? "Escolha a hora" : "Escolha primeiro a data";
+            hourField.appendChild(firstOption);
 
-            HORAS.forEach(function (h) {
-                const opcao = document.createElement("option");
-                opcao.value = h;
-                const passou = data && new Date(data + "T" + h + ":00") <= agora;
-                const ocupada = ocupadas.indexOf(h) !== -1;
-                opcao.textContent = ocupada ? h + " (ocupado)" : (passou ? h + " (já passou)" : h);
-                opcao.disabled = ocupada || passou;
-                campoHora.appendChild(opcao);
+            HOURS.forEach(function (hour) {
+                const option = document.createElement("option");
+                option.value = hour;
+                const isPast = date && new Date(date + "T" + hour + ":00") <= now;
+                const isBooked = booked.indexOf(hour) !== -1;
+                option.textContent = isBooked ? hour + " (ocupado)" : (isPast ? hour + " (já passou)" : hour);
+                option.disabled = isBooked || isPast;
+                hourField.appendChild(option);
             });
 
-            if (escolhida && !ocupadas.includes(escolhida)) campoHora.value = escolhida;
+            if (selected && !booked.includes(selected)) hourField.value = selected;
         }
 
-        document.getElementById("data")?.addEventListener("change", atualizarHoras);
-        atualizarHoras();
+        document.getElementById("data")?.addEventListener("change", updateHours);
+        updateHours();
 
         document.getElementById("formReserva")?.addEventListener("submit", async function (e) {
 
             e.preventDefault();
 
             const form = this;
-            const mensagem = document.getElementById("mensagemReserva");
-            const botao = form.querySelector('button[type="submit"]');
+            const message = document.getElementById("mensagemReserva");
+            const button = form.querySelector('button[type="submit"]');
 
-            const data = form.querySelector('[name="data"]').value;
-            const hora = form.querySelector('[name="hora"]').value;
+            const date = form.querySelector('[name="data"]').value;
+            const hour = form.querySelector('[name="hora"]').value;
 
-            mensagem.textContent = "";
-            mensagem.className = "";
+            message.textContent = "";
+            message.className = "";
 
-            if (!data || !hora) {
-                mensagem.textContent = "Preenche a data e a hora.";
-                mensagem.className = "ah-error show";
+            if (!date || !hour) {
+                message.textContent = "Preenche a data e a hora.";
+                message.className = "ah-error show";
                 return;
             }
 
-            const dataEscolhida = new Date(data + "T" + hora + ":00");
+            const chosenDate = new Date(date + "T" + hour + ":00");
 
-            if (Number.isNaN(dataEscolhida.getTime()) || dataEscolhida <= new Date()) {
-                mensagem.textContent = "Escolhe uma data e hora futuras.";
-                mensagem.className = "ah-error show";
+            if (Number.isNaN(chosenDate.getTime()) || chosenDate <= new Date()) {
+                message.textContent = "Escolhe uma data e hora futuras.";
+                message.className = "ah-error show";
                 return;
             }
 
-            botao.disabled = true;
-            botao.textContent = "A processar...";
+            button.disabled = true;
+            button.textContent = "A processar...";
 
             try {
-                const resposta = await fetch(form.action, {
+                const response = await fetch(form.action, {
                     method: "POST",
                     body: new FormData(form)
                 });
 
-                const resultado = await resposta.json();
+                const result = await response.json();
 
-                mensagem.textContent = resultado.message;
-                mensagem.className = resultado.success
+                message.textContent = result.message;
+                message.className = result.success
                     ? "ah-form-success show"
                     : "ah-error show";
 
-                if (resultado.success) {
-                    (OCUPADOS[data] = OCUPADOS[data] || []).push(hora);
+                if (result.success) {
+                    (UNAVAILABLE[date] = UNAVAILABLE[date] || []).push(hour);
                     form.reset();
-                    atualizarHoras();
+                    updateHours();
                 }
 
-            } catch (erro) {
-                mensagem.textContent = "Erro de comunicação com o servidor.";
-                mensagem.className = "ah-error show";
+            } catch (err) {
+                message.textContent = "Erro de comunicação com o servidor.";
+                message.className = "ah-error show";
             } finally {
-                botao.disabled = false;
-                botao.textContent = "Reservar test drive";
+                button.disabled = false;
+                button.textContent = "Reservar test drive";
             }
         });
     </script>

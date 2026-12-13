@@ -10,20 +10,20 @@ $email = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $nome = lerTexto(INPUT_POST, "name");
-    $email = lerEmail(INPUT_POST, "email");
-    $password = lerBruto(INPUT_POST, "password");
-    $passwordConfirm = lerBruto(INPUT_POST, "password_confirm");
+    $nome = readText(INPUT_POST, "name");
+    $email = readEmail(INPUT_POST, "email");
+    $password = readRaw(INPUT_POST, "password");
+    $passwordConfirm = readRaw(INPUT_POST, "password_confirm");
 
     if ($nome == "" || $email == "" || $password == "" || $passwordConfirm == "") {
 
         $erro = "Preencha todos os campos.";
 
-    } elseif (!nomeValido($nome)) {
+    } elseif (!validName($nome)) {
 
         $erro = "O nome só pode ter letras e espaços (2 a 100 caracteres).";
 
-    } elseif (!emailValido($email)) {
+    } elseif (!validEmail($email)) {
 
         $erro = "O email introduzido não é válido.";
 
@@ -31,9 +31,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         $erro = "As passwords não coincidem.";
 
-    } elseif (validarPassword($password) != "") {
+    } elseif (validPassword($password) != "") {
 
-        $erro = validarPassword($password);
+        $erro = validPassword($password);
 
     } else {
 
@@ -46,7 +46,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         if ($existe) {
 
-            $erro = "Já existe uma conta com esse email.";
+            $erro = "Não foi possível criar a conta.";
 
         } else {
 

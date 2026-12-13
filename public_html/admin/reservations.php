@@ -42,7 +42,7 @@ $reservations = [];
 $error = "";
 
 // Filtro por dia (GET): tem de ser uma data válida AAAA-MM-DD
-$dateFilter = lerTexto(INPUT_GET, "data");
+$dateFilter = readText(INPUT_GET, "data");
 $dateObj = DateTime::createFromFormat("Y-m-d", $dateFilter);
 
 if ($dateFilter !== "" && ($dateObj === false || $dateObj->format("Y-m-d") !== $dateFilter)) {

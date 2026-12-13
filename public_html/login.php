@@ -7,6 +7,16 @@ session_set_cookie_params([
     "samesite" => "Lax"
 ]);
 session_start();
+require __DIR__ . "/../config/remember.php"; // ajusta o caminho conforme a pasta
+// Logo após session_start() e require .../remember.php:
+if (isset($_SESSION["user_id"])) {
+    if (($_SESSION["role"] ?? "") === "admin") {
+        header("Location: admin/index.php");
+    } else {
+        header("Location: index.php");
+    }
+    exit;
+}
 
 require __DIR__ . "/../config/database.php";
 require __DIR__ . "/../config/validate.php";
@@ -19,14 +29,14 @@ $email = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $email = lerEmail(INPUT_POST, "email");
-    $password = lerBruto(INPUT_POST, "password");
+    $email = readEmail(INPUT_POST, "email");
+    $password = readRaw(INPUT_POST, "password");
 
     if ($email == "" || $password == "") {
 
         $error = "Preencha todos os campos.";
 
-    } elseif (!emailValido($email) || strlen($password) > 72) {
+    } elseif (!validEmail($email) || strlen($password) > 72) {
 
         $error = "Email ou password incorretos.";
 
@@ -62,6 +72,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION["role"] = $user["role"];
             $_SESSION["ip"] = $_SERVER["REMOTE_ADDR"];
             $_SESSION["agent"] = $_SERVER["HTTP_USER_AGENT"] ?? "";
+if (isset($_POST["remember"]) && $_POST["remember"] === "1") {
+    $token           = bin2hex(random_bytes(32));
+    $tokenHash       = hash("sha256", $token);
+    $expiryTimestamp = time() + (7 * 24 * 60 * 60); // 1 semana
+    $expiryDate      = date("Y-m-d H:i:s", $expiryTimestamp);
+
+    $stmtToken = $ligacao->prepare("UPDATE users SET remember_token = ?, remember_expiry = ? WHERE id = ?");
+    $stmtToken->bind_param("ssi", $tokenHash, $expiryDate, $user["id"]);
+    $stmtToken->execute();
+    $stmtToken->close();
+
+    setcookie("remember_me", $user["id"] . ":" . $token, [
+        "expires"  => $expiryTimestamp,
+        "path"     => "/",
+        "httponly" => true,
+        "samesite" => "Lax"
+    ]);
+}
 
             if ($user["role"] == "admin") {
                 header("Location: admin/index.php");
@@ -165,6 +193,12 @@ $ligacao->close();
                                  <?php echo $error != "" ? " invalid" : ""; ?>" type="password" id="password"
                                     name="password" placeholder="••••••••" autocomplete="current-password">
                             </div>
+<div class="form-check mb-3">
+    <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">
+    <label class="form-check-label" for="remember" style="color:var(--ah-muted)">
+        Manter sessão iniciada (7 dias)
+    </label>
+</div>
 
                             <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
 

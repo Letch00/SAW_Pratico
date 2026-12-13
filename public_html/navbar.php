@@ -1,13 +1,12 @@
 <?php
-$paginaAtual = basename($_SERVER["PHP_SELF"]);
-$autenticado = isset($_SESSION["user_id"]);
-$eAdmin = $autenticado && ($_SESSION["role"] ?? "") === "admin";
-$inicialNav = mb_strtoupper(mb_substr($_SESSION["name"] ?? "U", 0, 1));
+$currentPage = basename($_SERVER["PHP_SELF"]);
+$isAuthenticated = isset($_SESSION["user_id"]);
+$isAdmin = $isAuthenticated && ($_SESSION["role"] ?? "") === "admin";
+$navInitial = mb_strtoupper(mb_substr($_SESSION["name"] ?? "U", 0, 1));
 
-// A página que faz require pode já ter definido $navFotoUrl
-// Se não definiu, fica vazio e mostra a letra
-if (!isset($navFotoUrl)) {
-    $navFotoUrl = "";
+
+if (!isset($navPhotoUrl)) {
+    $navPhotoUrl = "";
 }
 ?>
 
@@ -28,25 +27,25 @@ if (!isset($navFotoUrl)) {
 
             <ul class="ah-nav-links ah-nav-desktop" role="list">
 
-                <?php if ($eAdmin): ?>
+                <?php if ($isAdmin): ?>
 
-                    <li><a href="/index.php" class="<?php echo $paginaAtual === 'index.php' && str_contains($_SERVER['PHP_SELF'], '/admin/') === false ? 'active' : ''; ?>">Início</a></li>
-                    <li><a href="/admin/index.php" class="<?php echo $paginaAtual === 'index.php' && str_contains($_SERVER['PHP_SELF'], '/admin/') ? 'active' : ''; ?>">Painel Admin</a></li>
-                    <li><a href="/admin/users.php" class="<?php echo $paginaAtual === 'users.php' ? 'active' : ''; ?>">Utilizadores</a></li>
-                    <li><a href="/admin/vehicles.php" class="<?php echo $paginaAtual === 'vehicles.php' ? 'active' : ''; ?>">Veículos</a></li>
-                    <li><a href="/admin/reservations.php" class="<?php echo $paginaAtual === 'reservations.php' ? 'active' : ''; ?>">Test drives</a></li>
+                    <li><a href="/index.php" class="<?php echo $currentPage === 'index.php' && str_contains($_SERVER['PHP_SELF'], '/admin/') === false ? 'active' : ''; ?>">Início</a></li>
+                    <li><a href="/admin/index.php" class="<?php echo $currentPage === 'index.php' && str_contains($_SERVER['PHP_SELF'], '/admin/') ? 'active' : ''; ?>">Painel Admin</a></li>
+                    <li><a href="/admin/users.php" class="<?php echo $currentPage === 'users.php' ? 'active' : ''; ?>">Utilizadores</a></li>
+                    <li><a href="/admin/vehicles.php" class="<?php echo $currentPage === 'vehicles.php' ? 'active' : ''; ?>">Veículos</a></li>
+                    <li><a href="/admin/reservations.php" class="<?php echo $currentPage === 'reservations.php' ? 'active' : ''; ?>">Test drives</a></li>
 
-                <?php elseif ($autenticado): ?>
+                <?php elseif ($isAuthenticated): ?>
 
-                    <li><a href="/index.php" class="<?php echo $paginaAtual === 'index.php' ? 'active' : ''; ?>">Início</a></li>
-                    <li><a href="/vehicles.php" class="<?php echo $paginaAtual === 'vehicles.php' || $paginaAtual === 'detail.php' ? 'active' : ''; ?>">Veículos</a></li>
-                    <li><a href="/user/reservations.php" class="<?php echo $paginaAtual === 'reservations.php' ? 'active' : ''; ?>">As minhas reservas</a></li>
-                    <li><a href="/user/favorites.php" class="<?php echo $paginaAtual === 'favorites.php' ? 'active' : ''; ?>">Favoritos</a></li>
+                    <li><a href="/index.php" class="<?php echo $currentPage === 'index.php' ? 'active' : ''; ?>">Início</a></li>
+                    <li><a href="/vehicles.php" class="<?php echo $currentPage === 'vehicles.php' || $currentPage === 'detail.php' ? 'active' : ''; ?>">Veículos</a></li>
+                    <li><a href="/user/reservations.php" class="<?php echo $currentPage === 'reservations.php' ? 'active' : ''; ?>">As minhas reservas</a></li>
+                    <li><a href="/user/favorites.php" class="<?php echo $currentPage === 'favorites.php' ? 'active' : ''; ?>">Favoritos</a></li>
 
                 <?php else: ?>
 
-                    <li><a href="/index.php" class="<?php echo $paginaAtual === 'index.php' ? 'active' : ''; ?>">Início</a></li>
-                    <li><a href="/vehicles.php" class="<?php echo $paginaAtual === 'vehicles.php' || $paginaAtual === 'detail.php' ? 'active' : ''; ?>">Veículos</a></li>
+                    <li><a href="/index.php" class="<?php echo $currentPage === 'index.php' ? 'active' : ''; ?>">Início</a></li>
+                    <li><a href="/vehicles.php" class="<?php echo $currentPage === 'vehicles.php' || $currentPage === 'detail.php' ? 'active' : ''; ?>">Veículos</a></li>
 
                 <?php endif; ?>
 
@@ -54,18 +53,18 @@ if (!isset($navFotoUrl)) {
 
             <div class="ah-nav-cta ah-nav-desktop">
 
-                <?php if ($autenticado): ?>
+                <?php if ($isAuthenticated): ?>
 
-                    <?php if ($eAdmin): ?>
+                    <?php if ($isAdmin): ?>
                         <a href="/logout.php" class="btn btn-ah btn-sm">Sair</a>
                     <?php else: ?>
                         <a href="/user/profile.php"
                            aria-label="O meu perfil"
                            title="O meu perfil"
                            style="text-decoration:none;display:inline-flex;align-items:center;padding:0;overflow:hidden;width:40px;height:40px;border-radius:50%;border:2px solid var(--ah-blue-bright, #2f6bff)">
-                            <?php if ($navFotoUrl !== ""): ?>
+                            <?php if ($navPhotoUrl !== ""): ?>
                                 <img
-                                    src="<?php echo htmlspecialchars($navFotoUrl); ?>"
+                                    src="<?php echo htmlspecialchars($navPhotoUrl); ?>"
                                     alt="O meu perfil"
                                     width="40"
                                     height="40"
@@ -73,7 +72,7 @@ if (!isset($navFotoUrl)) {
                                 >
                             <?php else: ?>
                                 <span style="width:40px;height:40px;display:grid;place-items:center;font-weight:700;color:#fff">
-                                    <?php echo htmlspecialchars($inicialNav); ?>
+                                    <?php echo htmlspecialchars($navInitial); ?>
                                 </span>
                             <?php endif; ?>
                         </a>

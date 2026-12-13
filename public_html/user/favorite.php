@@ -40,10 +40,10 @@ try {
     $query->bind_param("ii", $userId, $vehicleId);
     $query->execute();
 
-    $existe = $query->get_result()->fetch_assoc();
+    $exists = $query->get_result()->fetch_assoc();
     $query->close();
 
-    if ($existe) {
+    if ($exists) {
 
         // Remover dos favoritos
         $query = $ligacao->prepare("

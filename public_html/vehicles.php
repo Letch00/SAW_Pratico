@@ -53,7 +53,7 @@ try {
     }
 
     /* ---------- Filtros (GET) - acessíveis a todos ---------- */
-    $marcaPedida = lerTexto(INPUT_GET, "marca");
+    $marcaPedida = readText(INPUT_GET, "marca");
     if ($marcaPedida !== "") {
         if (in_array($marcaPedida, $marcas, true)) {
             $filtroMarca = $marcaPedida;
@@ -62,8 +62,8 @@ try {
         }
     }
 
-    if (lerTexto(INPUT_GET, "ano") !== "") {
-        $anoPedido = lerInteiro(INPUT_GET, "ano", 1950, (int) date("Y") + 1);
+    if (readText(INPUT_GET, "ano") !== "") {
+        $anoPedido = readInteger(INPUT_GET, "ano", 1950, (int) date("Y") + 1);
         if ($anoPedido !== null && in_array($anoPedido, $anos, true)) {
             $filtroAno = $anoPedido;
         } else {

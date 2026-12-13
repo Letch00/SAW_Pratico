@@ -3,13 +3,13 @@
 require __DIR__ . "/../config/database.php";
 require __DIR__ . "/../config/validate.php";
 
-$email = lerEmail(INPUT_GET, "email");
-$token = lerBruto(INPUT_GET, "token");
+$email = readEmail(INPUT_GET, "email");
+$token = readRaw(INPUT_GET, "token");
 
 $linkValido = false;
 
 // O token tem sempre 64 caracteres hexadecimais
-if (emailValido($email) && tokenValido($token)) {
+if (validEmail($email) && validToken($token)) {
 
     $tokenHash = hash("sha256", $token);
 

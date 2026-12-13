@@ -1,59 +1,84 @@
 <?php
 
-// Lê um campo como texto (sem espaços nas pontas).
-// Devolve "" se o campo não existir ou não for texto (ex.: email[]=x)
-function lerTexto($tipo, $campo)
+// Lê e sanitiza campos de texto
+function readText($type, $field)
 {
-    $valor = filter_input($tipo, $campo, FILTER_UNSAFE_RAW);
-    return is_string($valor) ? trim($valor) : "";
+    $text = filter_input($type, $field, FILTER_UNSAFE_RAW);
+
+    if (!is_string($text)) {
+        return "";
+    }
+
+    // Remove etiquetas HTML e caracteres de controlo
+    $value = strip_tags($text);
+    $value = preg_replace('/[\x00-\x1F\x7F]/u', '', $value);
+
+    return trim($value);
 }
 
-// Igual, mas sem trim: para passwords e tokens
-function lerBruto($tipo, $campo)
+// Lê emails e remove caracteres que não pertencem ao formato de email
+function readEmail($type, $field)
 {
-    $valor = filter_input($tipo, $campo, FILTER_UNSAFE_RAW);
-    return is_string($valor) ? $valor : "";
+    $value = filter_input($type, $field, FILTER_SANITIZE_EMAIL);
+
+    return is_string($value) ? trim($value) : "";
 }
 
-// Sanitiza o email (remove caracteres que não podem existir num email)
-function lerEmail($tipo, $campo)
+// Lê valores sem os alterar
+// Utilizado para passwords, tokens e CSRF
+function readRaw($type, $field)
 {
-    $valor = filter_input($tipo, $campo, FILTER_SANITIZE_EMAIL);
-    return is_string($valor) ? trim($valor) : "";
+    $value = filter_input($type, $field, FILTER_UNSAFE_RAW);
+
+    return is_string($value) ? $value : "";
 }
 
-// Inteiro dentro de um intervalo. Devolve null se for inválido
-function lerInteiro($tipo, $campo, $min, $max)
+// Valida um número inteiro dentro de um intervalo
+function readInteger($type, $field, $min, $max)
 {
-    $valor = filter_input($tipo, $campo, FILTER_VALIDATE_INT, [
-        "options" => ["min_range" => $min, "max_range" => $max]
+    $value = filter_input($type, $field, FILTER_VALIDATE_INT, [
+        "options" => [
+            "min_range" => $min,
+            "max_range" => $max
+        ]
     ]);
-    return ($valor === false || $valor === null) ? null : $valor;
+
+    return ($value === false || $value === null) ? null : $value;
 }
 
-function emailValido($email)
+// Valida o email
+function validEmail($email)
 {
     return $email !== "" && strlen($email) <= 100
         && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
 }
 
-function nomeValido($nome)
+// Valida o nome
+function validName($name)
 {
-    return preg_match("/^[\p{L} '\-]{2,100}$/u", $nome) === 1;
+    return preg_match("/^[\p{L} '\-]{2,100}$/u", $name) === 1;
 }
 
-function tokenValido($token)
+// Valida o token
+function validToken($token)
 {
     return preg_match('/^[a-f0-9]{64}$/', $token) === 1;
 }
 
-function validarPassword($password)
+// Valida a password
+function validPassword($password)
 {
     if (strlen($password) < 8 || strlen($password) > 72) {
         return "A password deve ter entre 8 e 72 caracteres.";
     }
-    if (!preg_match("/[a-z]/", $password) || !preg_match("/[A-Z]/", $password) || !preg_match("/[0-9]/", $password)) {
+
+    if (
+        !preg_match("/[a-z]/", $password) ||
+        !preg_match("/[A-Z]/", $password) ||
+        !preg_match("/[0-9]/", $password)
+    ) {
         return "A password deve ter letras maiúsculas, minúsculas e números.";
     }
+
     return "";
 }

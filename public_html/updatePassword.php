@@ -9,18 +9,18 @@ if ($_SERVER["REQUEST_METHOD"] != "POST") {
     exit;
 }
 
-$email = lerEmail(INPUT_POST, "email");
-$token = lerBruto(INPUT_POST, "reset_link_token");
-$password = lerBruto(INPUT_POST, "password");
-$confirmar = lerBruto(INPUT_POST, "confirm_password");
+$email = readEmail(INPUT_POST, "email");
+$token = readRaw(INPUT_POST, "reset_link_token");
+$password = readRaw(INPUT_POST, "password");
+$confirmPassword = readRaw(INPUT_POST, "confirm_password");
 
-$erro = "";
-$sucesso = false;
-$linkValido = false;
-$idUtilizador = 0;
+$error = "";
+$success = false;
+$isValidLink = false;
+$userId = 0;
 
 // Voltar a validar o link (existência e expiração)
-if (emailValido($email) && tokenValido($token)) {
+if (validEmail($email) && validToken($token)) {
 
     $tokenHash = hash("sha256", $token);
 
@@ -31,28 +31,28 @@ if (emailValido($email) && tokenValido($token)) {
     ");
     $query->bind_param("ss", $tokenHash, $email);
     $query->execute();
-    $linha = $query->get_result()->fetch_assoc();
+    $row = $query->get_result()->fetch_assoc();
     $query->close();
 
-    if ($linha && $linha["expiry_date"] >= date("Y-m-d H:i:s")) {
-        $linkValido = true;
-        $idUtilizador = (int) $linha["id"];
+    if ($row && $row["expiry_date"] >= date("Y-m-d H:i:s")) {
+        $isValidLink = true;
+        $userId = (int) $row["id"];
     }
 }
 
-if ($linkValido) {
+if ($isValidLink) {
 
-    if ($password == "" || $confirmar == "") {
+    if ($password == "" || $confirmPassword == "") {
 
-        $erro = "Preencha todos os campos.";
+        $error = "Preencha todos os campos.";
 
-    } elseif ($password !== $confirmar) {
+    } elseif ($password !== $confirmPassword) {
 
-        $erro = "As passwords não coincidem.";
+        $error = "As passwords não coincidem.";
 
-    } elseif (validarPassword($password) != "") {
+    } elseif (validPassword($password) != "") {
 
-        $erro = validarPassword($password);
+        $error = validPassword($password);
 
     } else {
 
@@ -65,20 +65,20 @@ if ($linkValido) {
                 login_attempts = 0, locked_until = NULL
             WHERE id = ?
         ");
-        $query->bind_param("si", $passwordHash, $idUtilizador);
+        $query->bind_param("si", $passwordHash, $userId);
 
         if ($query->execute()) {
 
             registarLog(
                 $ligacao,
-                $idUtilizador,
+                $userId,
                 "password_changed",
                 "O utilizador alterou a sua palavra-passe."
             );
 
-            $sucesso = true;
+            $success = true;
         } else {
-            $erro = "Não foi possível alterar a password.";
+            $error = "Não foi possível alterar a password.";
         }
 
         $query->close();
@@ -88,7 +88,7 @@ if ($linkValido) {
 $ligacao->close();
 
 // Link para voltar ao formulário em caso de erro
-$linkVoltar = "resetPassword.php?email=" . urlencode($email) . "&token=" . urlencode($token);
+$backLink = "resetPassword.php?email=" . urlencode($email) . "&token=" . urlencode($token);
 
 ?>
 <!DOCTYPE html>
@@ -140,14 +140,14 @@ $linkVoltar = "resetPassword.php?email=" . urlencode($email) . "&token=" . urlen
                             <span class="ah-eyebrow">Segurança</span>
                             <h1 class="ah-section-title mb-4" style="font-size:2.2rem">Repor password</h1>
 
-                            <?php if ($sucesso): ?>
+                            <?php if ($success): ?>
 
                                 <div class="ah-form-success show mb-4" role="status">
                                     A sua password foi alterada com sucesso.
                                 </div>
                                 <a href="login.php" class="btn btn-ah w-100">Iniciar sessão</a>
 
-                            <?php elseif (!$linkValido): ?>
+                            <?php elseif (!$isValidLink): ?>
 
                                 <div class="ah-error show mb-4" role="alert">
                                     Este link é inválido ou já expirou.
@@ -157,9 +157,9 @@ $linkVoltar = "resetPassword.php?email=" . urlencode($email) . "&token=" . urlen
                             <?php else: ?>
 
                                 <div class="ah-error show mb-4" role="alert">
-                                    <?php echo htmlspecialchars($erro); ?>
+                                    <?php echo htmlspecialchars($error); ?>
                                 </div>
-                                <a href="<?php echo htmlspecialchars($linkVoltar); ?>"
+                                <a href="<?php echo htmlspecialchars($backLink); ?>"
                                     class="btn btn-ghost w-100">Voltar</a>
 
                             <?php endif; ?>

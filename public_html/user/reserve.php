@@ -60,8 +60,8 @@ if (
     responder(false, "Sessão inválida. Atualiza a página.", 403);
 }
 
-$idUtilizador = (int) $_SESSION["user_id"];
-$idVeiculo = filter_var($_POST["vehicle_id"] ?? null, FILTER_VALIDATE_INT);
+$idUser = (int) $_SESSION["user_id"];
+$idVehicle = filter_var($_POST["vehicle_id"] ?? null, FILTER_VALIDATE_INT);
 $data = $_POST["data"] ?? "";
 $hora = $_POST["hora"] ?? "";
 
@@ -70,7 +70,7 @@ $horas = [
     "14:00", "15:00", "16:00", "17:00"
 ];
 
-if (!$idVeiculo || !is_string($data) || !is_string($hora)) {
+if (!$idVehicle || !is_string($data) || !is_string($hora)) {
     responder(false, "Dados inválidos.", 400);
 }
 
@@ -94,7 +94,7 @@ try {
     $query = $ligacao->prepare(
         "SELECT id, status FROM vehicles WHERE id = ?"
     );
-    $query->bind_param("i", $idVeiculo);
+    $query->bind_param("i", $idVehicle);
     $query->execute();
 
     $veiculo = $query->get_result()->fetch_assoc();
@@ -118,8 +118,8 @@ try {
 
     $query->bind_param(
         "iiss",
-        $idUtilizador,
-        $idVeiculo,
+        $idUser,
+        $idVehicle,
         $data,
         $horaBd
     );
@@ -130,10 +130,10 @@ try {
 
     registarLog(
         $ligacao,
-        $idUtilizador,
+        $idUser,
         "reservation_created",
         "Criou a reserva ID " . $idReserva .
-        " para o veículo ID " . $idVeiculo .
+        " para o veículo ID " . $idVehicle .
         " no dia " . $data . " às " . $hora
     );
 

@@ -39,44 +39,44 @@ if (empty($_SESSION["csrf"])) {
     $_SESSION["csrf"] = bin2hex(random_bytes(32));
 }
 
-$idUtilizador = (int) $_SESSION["user_id"];
+$idUser = (int) $_SESSION["user_id"];
 
-$erroDados = "";
-$sucessoDados = "";
-$erroPassword = "";
-$sucessoPassword = "";
-$erroFoto = "";
-$sucessoFoto = "";
-$erroConta = "";
+$errorData = "";
+$successData = "";
+$errorPassword = "";
+$successPassword = "";
+$errorPhoto = "";
+$successPhoto = "";
+$errorAccount = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $csrf = lerBruto(INPUT_POST, "csrf");
-    $acao = lerTexto(INPUT_POST, "acao");
+    $csrf = ReadRaw(INPUT_POST, "csrf");
+    $action = ReadText(INPUT_POST, "acao");
 
     if (!hash_equals($_SESSION["csrf"], $csrf)) {
 
-        $erroDados = "Pedido inválido. Atualize a página e tente novamente.";
+        $errorData = "Pedido inválido. Atualize a página e tente novamente.";
 
-    } elseif (in_array($acao, ["dados", "reset_email", "foto", "remover_foto", "desativar_conta"], true)) {
+    } elseif (in_array($action, ["dados", "reset_email", "foto", "remover_foto", "desativar_conta"], true)) {
 
         /* ---------- Alterar nome ---------- */
-        if ($acao == "dados") {
+        if ($action == "dados") {
 
-            $nome = lerTexto(INPUT_POST, "name");
+            $name = ReadText(INPUT_POST, "name");
 
-            if (!nomeValido($nome)) {
-                $erroDados = "O nome só pode ter letras e espaços (2 a 100 caracteres).";
+            if (!validName($name)) {
+                $errorData = "O nome só pode ter letras e espaços (2 a 100 caracteres).";
             } else {
                 $query = $ligacao->prepare("UPDATE users SET name = ? WHERE id = ?");
-                $query->bind_param("si", $nome, $idUtilizador);
+                $query->bind_param("si", $name, $idUser);
 
                 if ($query->execute()) {
-                    $_SESSION["name"] = $nome;
-                    $sucessoDados = "Nome atualizado com sucesso.";
-                    registarLog($ligacao, $idUtilizador, "profile_updated", "Atualizou o nome de perfil");
+                    $_SESSION["name"] = $name;
+                    $successData = "Nome atualizado com sucesso.";
+                    registarLog($ligacao, $idUser, "profile_updated", "Atualizou o nome de perfil");
                 } else {
-                    $erroDados = "Não foi possível atualizar o nome.";
+                    $errorData = "Não foi possível atualizar o nome.";
                 }
 
                 $query->close();
@@ -84,33 +84,33 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
 
         /* ---------- Enviar email para repor a password ---------- */
-        if ($acao == "reset_email") {
+        if ($action == "reset_email") {
 
             $query = $ligacao->prepare("SELECT name, email FROM users WHERE id = ?");
-            $query->bind_param("i", $idUtilizador);
+            $query->bind_param("i", $idUser);
             $query->execute();
-            $conta = $query->get_result()->fetch_assoc();
+            $account = $query->get_result()->fetch_assoc();
             $query->close();
 
-            if ($conta) {
+            if ($account) {
 
                 $token = bin2hex(random_bytes(32));
                 $tokenHash = hash("sha256", $token);
-                $minutos = 60;
-                $dataExpiracao = date("Y-m-d H:i:s", time() + $minutos * 60);
+                $minutes = 60;
+                $expiryDate = date("Y-m-d H:i:s", time() + $minutes * 60);
 
                 $query = $ligacao->prepare("UPDATE users SET reset_link_token = ?, expiry_date = ? WHERE id = ?");
-                $query->bind_param("ssi", $tokenHash, $dataExpiracao, $idUtilizador);
-                $guardado = $query->execute();
+                $query->bind_param("ssi", $tokenHash, $expiryDate, $idUser);
+                $saved = $query->execute();
                 $query->close();
 
-                $urlSite = "http://tpratico.pt";
-                $link = $urlSite . "/resetPassword.php?email="
-                    . urlencode($conta["email"]) . "&token=" . $token;
+                $siteUrl = "http://tpratico.pt";
+                $link = $siteUrl . "/resetPassword.php?email="
+                    . urlencode($account["email"]) . "&token=" . $token;
 
-                $emailEnviado = false;
+                $emailSent = false;
 
-                if ($guardado) {
+                if ($saved) {
                     $mail = new PHPMailer(true);
 
                     try {
@@ -124,139 +124,139 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         $mail->CharSet = 'UTF-8';
 
                         $mail->setFrom('xxxjorgex@gmail.com', 'Stand Automóvel');
-                        $mail->addAddress($conta["email"], $conta["name"]);
+                        $mail->addAddress($account["email"], $account["name"]);
 
                         $mail->isHTML(true);
                         $mail->Subject = 'Repor a password';
-                        $mail->Body = 'Olá, ' . htmlspecialchars($conta["name"]) . '.<br><br>'
+                        $mail->Body = 'Olá, ' . htmlspecialchars($account["name"]) . '.<br><br>'
                             . 'Clique no link para repor a sua password:<br>'
                             . '<a href="' . htmlspecialchars($link) . '">Clique para repor a password</a><br><br>'
-                            . 'O link é válido durante ' . $minutos . ' minutos.<br>'
+                            . 'O link é válido durante ' . $minutes . ' minutos.<br>'
                             . 'Se não foi você, ignore este email.';
                         $mail->AltBody = 'Para repor a sua password abra este link: ' . $link;
 
                         $mail->send();
-                        $emailEnviado = true;
+                        $emailSent = true;
                     } catch (Exception $e) {
                         error_log("Erro ao enviar email: " . $mail->ErrorInfo);
                     }
                 }
 
-                if ($emailEnviado) {
-                    $sucessoPassword = "Enviámos um email para " . $conta["email"] . " com o link para repor a password.";
-                    registarLog($ligacao, $idUtilizador, "password_reset_requested", "Solicitou email de reposição de password");
+                if ($emailSent) {
+                    $successPassword = "Enviámos um email para " . $account["email"] . " com o link para repor a password.";
+                    registarLog($ligacao, $idUser, "password_reset_requested", "Solicitou email de reposição de password");
                 } else {
-                    $erroPassword = "Não foi possível enviar o email. Tente novamente mais tarde.";
+                    $errorPassword = "Não foi possível enviar o email. Tente novamente mais tarde.";
                 }
             }
         }
 
         /* ---------- Remover foto de perfil ---------- */
-        if ($acao == "remover_foto") {
+        if ($action == "remover_foto") {
 
             $query = $ligacao->prepare("SELECT photo FROM users WHERE id = ?");
-            $query->bind_param("i", $idUtilizador);
+            $query->bind_param("i", $idUser);
             $query->execute();
-            $antigo = $query->get_result()->fetch_assoc();
+            $oldPhoto = $query->get_result()->fetch_assoc();
             $query->close();
 
-            if (!empty($antigo["photo"]) && strpos($antigo["photo"], "assets/profile/") === 0) {
-                $antigoAbs = __DIR__ . "/../" . $antigo["photo"];
-                if (is_file($antigoAbs)) {
-                    @unlink($antigoAbs);
+            if (!empty($oldPhoto["photo"]) && strpos($oldPhoto["photo"], "assets/profile/") === 0) {
+                $oldAbsPath = __DIR__ . "/../" . $oldPhoto["photo"];
+                if (is_file($oldAbsPath)) {
+                    @unlink($oldAbsPath);
                 }
             }
 
             $query = $ligacao->prepare("UPDATE users SET photo = NULL WHERE id = ?");
-            $query->bind_param("i", $idUtilizador);
+            $query->bind_param("i", $idUser);
 
             if ($query->execute()) {
-                $sucessoFoto = "Foto de perfil removida.";
-                registarLog($ligacao, $idUtilizador, "photo_removed", "Removeu a foto de perfil");
+                $successPhoto = "Foto de perfil removida.";
+                registarLog($ligacao, $idUser, "photo_removed", "Removeu a foto de perfil");
             } else {
-                $erroFoto = "Não foi possível remover a foto.";
+                $errorPhoto = "Não foi possível remover a foto.";
             }
 
             $query->close();
         }
 
         /* ---------- Carregar nova foto de perfil ---------- */
-        if ($acao == "foto") {
+        if ($action == "foto") {
 
             if (!isset($_FILES["foto"]) || $_FILES["foto"]["error"] === UPLOAD_ERR_NO_FILE) {
 
-                $erroFoto = "Escolha uma imagem para carregar.";
+                $errorPhoto = "Escolha uma imagem para carregar.";
 
             } elseif ($_FILES["foto"]["error"] === UPLOAD_ERR_INI_SIZE || $_FILES["foto"]["error"] === UPLOAD_ERR_FORM_SIZE) {
 
-                $erroFoto = "A imagem não pode ultrapassar 2 MB.";
+                $errorPhoto = "A imagem não pode ultrapassar 2 MB.";
 
             } elseif ($_FILES["foto"]["error"] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES["foto"]["tmp_name"])) {
 
-                $erroFoto = "Ocorreu um erro no upload. Tente novamente.";
+                $errorPhoto = "Ocorreu um erro no upload. Tente novamente.";
 
             } else {
 
-                $ficheiro = $_FILES["foto"];
-                $tamanhoMax = 2 * 1024 * 1024; // 2 MB
+                $file = $_FILES["foto"];
+                $maxSize = 2 * 1024 * 1024; // 2 MB
 
-                if ($ficheiro["size"] > $tamanhoMax) {
+                if ($file["size"] > $maxSize) {
 
-                    $erroFoto = "A imagem não pode ultrapassar 2 MB.";
+                    $errorPhoto = "A imagem não pode ultrapassar 2 MB.";
 
                 } else {
 
-                    $info = @getimagesize($ficheiro["tmp_name"]);
-                    $tiposPermitidos = [
+                    $info = @getimagesize($file["tmp_name"]);
+                    $allowedTypes = [
                         IMAGETYPE_JPEG => "jpg",
                         IMAGETYPE_PNG  => "png",
                         IMAGETYPE_WEBP => "webp",
                     ];
 
-                    if ($info === false || !isset($tiposPermitidos[$info[2]])) {
+                    if ($info === false || !isset($allowedTypes[$info[2]])) {
 
-                        $erroFoto = "Só são aceites imagens JPG, PNG ou WEBP.";
+                        $errorPhoto = "Só são aceites imagens JPG, PNG ou WEBP.";
 
                     } else {
 
-                        $ext = $tiposPermitidos[$info[2]];
-                        $pasta = __DIR__ . "/../assets/profile";
+                        $ext = $allowedTypes[$info[2]];
+                        $folder = __DIR__ . "/../assets/profile";
 
-                        if (!is_dir($pasta)) {
-                            mkdir($pasta, 0755, true);
+                        if (!is_dir($folder)) {
+                            mkdir($folder, 0755, true);
                         }
 
-                        $nomeFicheiro = "user_" . $idUtilizador . "_" . bin2hex(random_bytes(8)) . "." . $ext;
-                        $caminhoAbsoluto = $pasta . "/" . $nomeFicheiro;
-                        $caminhoBd = "assets/profile/" . $nomeFicheiro;
+                        $fileName = "user_" . $idUser . "_" . bin2hex(random_bytes(8)) . "." . $ext;
+                        $absolutePath = $folder . "/" . $fileName;
+                        $dbPath = "assets/profile/" . $fileName;
 
-                        if (!move_uploaded_file($ficheiro["tmp_name"], $caminhoAbsoluto)) {
+                        if (!move_uploaded_file($file["tmp_name"], $absolutePath)) {
 
-                            $erroFoto = "Não foi possível guardar a imagem no servidor.";
+                            $errorPhoto = "Não foi possível guardar a imagem no servidor.";
 
                         } else {
 
                             $query = $ligacao->prepare("SELECT photo FROM users WHERE id = ?");
-                            $query->bind_param("i", $idUtilizador);
+                            $query->bind_param("i", $idUser);
                             $query->execute();
-                            $antigo = $query->get_result()->fetch_assoc();
+                            $oldPhoto = $query->get_result()->fetch_assoc();
                             $query->close();
 
-                            if (!empty($antigo["photo"]) && strpos($antigo["photo"], "assets/profile/") === 0) {
-                                $antigoAbs = __DIR__ . "/../" . $antigo["photo"];
-                                if (is_file($antigoAbs)) {
-                                    @unlink($antigoAbs);
+                            if (!empty($oldPhoto["photo"]) && strpos($oldPhoto["photo"], "assets/profile/") === 0) {
+                                $oldAbsPath = __DIR__ . "/../" . $oldPhoto["photo"];
+                                if (is_file($oldAbsPath)) {
+                                    @unlink($oldAbsPath);
                                 }
                             }
 
                             $query = $ligacao->prepare("UPDATE users SET photo = ? WHERE id = ?");
-                            $query->bind_param("si", $caminhoBd, $idUtilizador);
+                            $query->bind_param("si", $dbPath, $idUser);
 
                             if ($query->execute()) {
-                                $sucessoFoto = "Foto de perfil atualizada com sucesso.";
-                                registarLog($ligacao, $idUtilizador, "photo_updated", "Atualizou a foto de perfil");
+                                $successPhoto = "Foto de perfil atualizada com sucesso.";
+                                registarLog($ligacao, $idUser, "photo_updated", "Atualizou a foto de perfil");
                             } else {
-                                $erroFoto = "A imagem foi guardada, mas não foi possível atualizar a base de dados.";
+                                $errorPhoto = "A imagem foi guardada, mas não foi possível atualizar a base de dados.";
                             }
 
                             $query->close();
@@ -267,13 +267,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
 
         /* ---------- Desativar conta ---------- */
-        if ($acao == "desativar_conta") {
+        if ($action == "desativar_conta") {
 
             $query = $ligacao->prepare("UPDATE users SET is_active = 0 WHERE id = ?");
-            $query->bind_param("i", $idUtilizador);
+            $query->bind_param("i", $idUser);
 
             if ($query->execute()) {
-                registarLog($ligacao, $idUtilizador, "account_deactivated", "Desativou a própria conta");
+                registarLog($ligacao, $idUser, "account_deactivated", "Desativou a própria conta");
                 $query->close();
                 $ligacao->close();
 
@@ -282,7 +282,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 header("Location: ../login.php");
                 exit;
             } else {
-                $erroConta = "Não foi possível desativar a conta. Tente novamente.";
+                $errorAccount = "Não foi possível desativar a conta. Tente novamente.";
                 $query->close();
             }
         }
@@ -291,13 +291,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 // Ler dados atualizados do utilizador
 $query = $ligacao->prepare("SELECT name, email, role, photo FROM users WHERE id = ?");
-$query->bind_param("i", $idUtilizador);
+$query->bind_param("i", $idUser);
 $query->execute();
-$utilizador = $query->get_result()->fetch_assoc();
+$user = $query->get_result()->fetch_assoc();
 $query->close();
 
 // Próximo test drive agendado
-$proximaReserva = null;
+$nextReservation = null;
 $query = $ligacao->prepare("
     SELECT r.reservation_date, r.reservation_time, v.brand, v.model
     FROM reservations r
@@ -308,43 +308,43 @@ $query = $ligacao->prepare("
     ORDER BY r.reservation_date ASC, r.reservation_time ASC
     LIMIT 1
 ");
-$query->bind_param("i", $idUtilizador);
+$query->bind_param("i", $idUser);
 $query->execute();
-$proximaReserva = $query->get_result()->fetch_assoc();
+$nextReservation = $query->get_result()->fetch_assoc();
 $query->close();
 
 // Última atividade da conta
-$ultimaAtividade = null;
+$lastActivity = null;
 $query = $ligacao->prepare("SELECT description, created_at FROM logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 1");
-$query->bind_param("i", $idUtilizador);
+$query->bind_param("i", $idUser);
 $query->execute();
-$ultimaAtividade = $query->get_result()->fetch_assoc();
+$lastActivity = $query->get_result()->fetch_assoc();
 $query->close();
 
 $ligacao->close();
 
-if (!$utilizador) {
+if (!$user) {
     session_unset();
     session_destroy();
     header("Location: ../login.php");
     exit;
 }
 
-$inicial = mb_strtoupper(mb_substr($utilizador["name"], 0, 1));
+$initial = mb_strtoupper(mb_substr($user["name"], 0, 1));
 
-$fotoUrl = "";
-if (!empty($utilizador["photo"])) {
-    $caminhoDisco = __DIR__ . "/../" . $utilizador["photo"];
-    if (is_file($caminhoDisco)) {
-        $fotoUrl = "../" . $utilizador["photo"];
+$photoUrl = "";
+if (!empty($user["photo"])) {
+    $diskPath = __DIR__ . "/../" . $user["photo"];
+    if (is_file($diskPath)) {
+        $photoUrl = "../" . $user["photo"];
     }
 }
-$navFotoUrl = "";
-if (!empty($utilizador["photo"])) {
-    $caminhoDisco = __DIR__ . "/../" . $utilizador["photo"];
-    if (is_file($caminhoDisco)) {
-        $navFotoUrl = "../" . $utilizador["photo"];  // estás em /user/
-        $fotoUrl = $navFotoUrl;
+$navPhotoUrl = "";
+if (!empty($user["photo"])) {
+    $diskPath = __DIR__ . "/../" . $user["photo"];
+    if (is_file($diskPath)) {
+        $navPhotoUrl = "../" . $user["photo"];  // estás em /user/
+        $photoUrl = $navPhotoUrl;
     }
 }
 ?>
@@ -363,7 +363,7 @@ if (!empty($utilizador["photo"])) {
 
     <!-- ============ NAVBAR ============ -->
     <?php
-$navFotoUrl = $fotoUrl; // para a navbar mostrar a foto
+$navPhotoUrl = $photoUrl; // para a navbar mostrar a foto
 require __DIR__ . "/../navbar.php";
 ?>
 
@@ -387,9 +387,9 @@ require __DIR__ . "/../navbar.php";
                     <div class="col-lg-4">
                         <div class="ah-booking text-center">
 
-                            <?php if ($fotoUrl != ""): ?>
+                            <?php if ($photoUrl != ""): ?>
                                 <img
-                                    src="<?php echo htmlspecialchars($fotoUrl); ?>"
+                                    src="<?php echo htmlspecialchars($photoUrl); ?>"
                                     alt="Foto de perfil"
                                     width="96"
                                     height="96"
@@ -398,21 +398,21 @@ require __DIR__ . "/../navbar.php";
                                 >
                             <?php else: ?>
                                 <div class="ah-brand-mark mx-auto mb-3" style="width:96px;height:96px;border-radius:50%;font:700 2.4rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
-                                    <?php echo htmlspecialchars($inicial); ?>
+                                    <?php echo htmlspecialchars($initial); ?>
                                 </div>
                             <?php endif; ?>
 
                             <h2 style="font-size:1.45rem;margin-bottom:.2rem">
-                                <?php echo htmlspecialchars($utilizador["name"]); ?>
+                                <?php echo htmlspecialchars($user["name"]); ?>
                             </h2>
 
                             <p class="mb-3" style="color:var(--ah-muted);font-size:.92rem">
-                                <?php echo htmlspecialchars($utilizador["email"]); ?>
+                                <?php echo htmlspecialchars($user["email"]); ?>
                             </p>
 
                             <div class="d-flex justify-content-center gap-2 mb-4">
                                 <span class="ah-badge new" style="position:static;display:inline-block">
-                                    <?php echo $utilizador["role"] == "admin" ? "Administrador" : "Cliente"; ?>
+                                    <?php echo $user["role"] == "admin" ? "Administrador" : "Cliente"; ?>
                                 </span>
 
                                 <span class="ah-badge" style="position:static;display:inline-block">
@@ -426,15 +426,15 @@ require __DIR__ . "/../navbar.php";
                                     Próximo test drive
                                 </div>
 
-                                <?php if ($proximaReserva): ?>
+                                <?php if ($nextReservation): ?>
                                     <div style="color:var(--ah-white);font-weight:600;font-size:.95rem">
-                                        <?php echo htmlspecialchars($proximaReserva["brand"] . " " . $proximaReserva["model"]); ?>
+                                        <?php echo htmlspecialchars($nextReservation["brand"] . " " . $nextReservation["model"]); ?>
                                     </div>
 
                                     <div style="color:var(--ah-blue-bright);font-size:.88rem;margin-top:.15rem">
-                                        <?php echo htmlspecialchars(date("d/m/Y", strtotime($proximaReserva["reservation_date"]))); ?>
+                                        <?php echo htmlspecialchars(date("d/m/Y", strtotime($nextReservation["reservation_date"]))); ?>
                                         às
-                                        <?php echo htmlspecialchars(substr($proximaReserva["reservation_time"], 0, 5)); ?>
+                                        <?php echo htmlspecialchars(substr($nextReservation["reservation_time"], 0, 5)); ?>
                                     </div>
                                 <?php else: ?>
                                     <div style="color:var(--ah-muted);font-size:.9rem">
@@ -444,18 +444,18 @@ require __DIR__ . "/../navbar.php";
                             </div>
 
                             <!-- ÚLTIMA ATIVIDADE -->
-                            <?php if ($ultimaAtividade): ?>
+                            <?php if ($lastActivity): ?>
                                 <div class="text-start p-3 mb-4" style="border:1px solid var(--ah-line);border-radius:12px;background:var(--ah-surface-2)">
                                     <div style="font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);margin-bottom:.35rem">
                                         Última atividade
                                     </div>
 
                                     <div style="color:var(--ah-white);font-size:.88rem">
-                                        <?php echo htmlspecialchars($ultimaAtividade["description"]); ?>
+                                        <?php echo htmlspecialchars($lastActivity["description"]); ?>
                                     </div>
 
                                     <div style="color:var(--ah-muted);font-size:.8rem;margin-top:.2rem">
-                                        <?php echo htmlspecialchars(date("d/m/Y H:i", strtotime($ultimaAtividade["created_at"]))); ?>
+                                        <?php echo htmlspecialchars(date("d/m/Y H:i", strtotime($lastActivity["created_at"]))); ?>
                                     </div>
                                 </div>
                             <?php endif; ?>
@@ -474,12 +474,12 @@ require __DIR__ . "/../navbar.php";
                                 </h2>
 
                                 <p class="mb-3" style="color:var(--ah-muted);font-size:.9rem">
-                                    Ao desativar a conta, deixas de conseguir iniciar sessão até que um administrador a volte a ativar.
+                                    Ao desativar a conta perdeá o acesso à sua conta.
                                 </p><br>
 
-                                <?php if ($erroConta != ""): ?>
+                                <?php if ($errorAccount != ""): ?>
                                     <div class="ah-error show mb-3" role="alert">
-                                        <?php echo htmlspecialchars($erroConta); ?>
+                                        <?php echo htmlspecialchars($errorAccount); ?>
                                     </div>
                                 <?php endif; ?>
 
@@ -501,7 +501,7 @@ require __DIR__ . "/../navbar.php";
                     </div>
 
 
-                    <!-- COLUNA DIREITA: DEFINIÇÕES -->
+                    <!-- DEFINIÇÕES -->
                     <div class="col-lg-8">
 
                         <!-- FOTO E DADOS PESSOAIS -->
@@ -510,25 +510,25 @@ require __DIR__ . "/../navbar.php";
                                 Foto de perfil
                             </h2>
 
-                            <?php if ($sucessoFoto != ""): ?>
+                            <?php if ($successPhoto != ""): ?>
                                 <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($sucessoFoto); ?>
+                                    <?php echo htmlspecialchars($successPhoto); ?>
                                 </div>
                             <?php endif; ?>
 
-                            <?php if ($erroFoto != ""): ?>
+                            <?php if ($errorPhoto != ""): ?>
                                 <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($erroFoto); ?>
+                                    <?php echo htmlspecialchars($errorPhoto); ?>
                                 </div>
                             <?php endif; ?>
 
                             <!-- PRÉ-VISUALIZAÇÃO DA FOTO -->
                             <div class="d-flex align-items-center gap-3 mb-3">
 
-                                <?php if ($fotoUrl != ""): ?>
+                                <?php if ($photoUrl != ""): ?>
                                     <img
                                         id="previewFoto"
-                                        src="<?php echo htmlspecialchars($fotoUrl); ?>"
+                                        src="<?php echo htmlspecialchars($photoUrl); ?>"
                                         alt="Pré-visualização"
                                         width="64"
                                         height="64"
@@ -549,7 +549,7 @@ require __DIR__ . "/../navbar.php";
                                         class="ah-brand-mark"
                                         style="width:64px;height:64px;border-radius:50%;font:700 1.6rem var(--ah-font-display);color:#fff;display:grid;place-items:center;flex-shrink:0"
                                     >
-                                        <?php echo htmlspecialchars($inicial); ?>
+                                        <?php echo htmlspecialchars($initial); ?>
                                     </div>
                                 <?php endif; ?>
 
@@ -560,8 +560,7 @@ require __DIR__ . "/../navbar.php";
                             </div>
 
                             <!-- ALTERAR FOTO -->
-                                                        <!-- ALTERAR FOTO -->
-                            <form method="POST" action="profile.php" enctype="multipart/form-data" novalidate>
+                            <form id="formUploadFoto" method="POST" action="profile.php" enctype="multipart/form-data" novalidate>
                                 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
                                 <input type="hidden" name="acao" value="foto">
 
@@ -575,43 +574,49 @@ require __DIR__ . "/../navbar.php";
                                         accept="image/jpeg,image/png,image/webp"
                                     >
                                 </div>
+                            </form>
 
-                                <button type="submit" class="btn btn-ah">
-                                    Guardar foto
-                                </button>
-                                                            <?php if ($fotoUrl != ""): ?>
-                                <form method="POST" action="profile.php" class="mt-2" novalidate>
+                            <!-- FORMULÁRIO DE REMOVER  -->
+                            <?php if ($photoUrl != ""): ?>
+                                <form id="formRemoverFoto" method="POST" action="profile.php" novalidate>
                                     <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
                                     <input type="hidden" name="acao" value="remover_foto">
-
+                                </form>
+                            <?php endif; ?>
+                            
+                            <!-- BOTÕES LADO A LADO -->
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button type="submit" form="formUploadFoto" class="btn btn-ah">
+                                    Guardar foto
+                                </button>
+                            
+                                <?php if ($photoUrl != ""): ?>
                                     <button
                                         type="submit"
-                                        class="btn btn-ghost btn-sm"
+                                        form="formRemoverFoto"
+                                        class="btn btn-ghost"
                                         onclick="return confirm('Tens a certeza de que queres remover a foto de perfil?')"
                                     >
                                         Remover foto atual
                                     </button>
-                                </form>
-                            <?php endif; ?>
-                            </form>
+                                <?php endif; ?>
+                            </div>
 
-
-                            
 
                             <hr style="border-color:var(--ah-line);margin:1.5rem 0">
                             <h2 class="ah-section-title mb-3" style="font-size:1.2rem">
                                 Dados pessoais
                             </h2>
 
-                            <?php if ($sucessoDados != ""): ?>
+                            <?php if ($successData != ""): ?>
                                 <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($sucessoDados); ?>
+                                    <?php echo htmlspecialchars($successData); ?>
                                 </div>
                             <?php endif; ?>
 
-                            <?php if ($erroDados != ""): ?>
+                            <?php if ($errorData != ""): ?>
                                 <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($erroDados); ?>
+                                    <?php echo htmlspecialchars($errorData); ?>
                                 </div>
                             <?php endif; ?>
 
@@ -630,7 +635,7 @@ require __DIR__ . "/../navbar.php";
                                                 type="text"
                                                 id="name"
                                                 name="name"
-                                                value="<?php echo htmlspecialchars($utilizador["name"]); ?>"
+                                                value="<?php echo htmlspecialchars($user["name"]); ?>"
                                                 autocomplete="name"
                                             >
                                         </div>
@@ -644,7 +649,7 @@ require __DIR__ . "/../navbar.php";
                                                 class="ah-form-control"
                                                 type="email"
                                                 id="email"
-                                                value="<?php echo htmlspecialchars($utilizador["email"]); ?>"
+                                                value="<?php echo htmlspecialchars($user["email"]); ?>"
                                                 disabled
                                             >
                                         </div>
@@ -670,19 +675,19 @@ require __DIR__ . "/../navbar.php";
                                 Por segurança, a alteração de password é confirmada por email.
                                 Enviaremos uma ligação válida durante 60 minutos para
                                 <strong style="color:var(--ah-white)">
-                                    <?php echo htmlspecialchars($utilizador["email"]); ?>
+                                    <?php echo htmlspecialchars($user["email"]); ?>
                                 </strong>.
                             </p>
 
-                            <?php if ($sucessoPassword != ""): ?>
+                            <?php if ($successPassword != ""): ?>
                                 <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($sucessoPassword); ?>
+                                    <?php echo htmlspecialchars($successPassword); ?>
                                 </div>
                             <?php endif; ?>
 
-                            <?php if ($erroPassword != ""): ?>
+                            <?php if ($errorPassword != ""): ?>
                                 <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($erroPassword); ?>
+                                    <?php echo htmlspecialchars($errorPassword); ?>
                                 </div>
                             <?php endif; ?>
 
