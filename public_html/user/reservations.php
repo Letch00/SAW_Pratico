@@ -45,7 +45,7 @@ $ligacao->query("
       AND DATE_ADD(CONCAT(reservation_date, ' ', reservation_time), INTERVAL 1 HOUR) <= NOW()
 ");
 
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         SELECT
             r.id,
             r.reservation_date,
@@ -60,15 +60,15 @@ $ligacao->query("
         WHERE r.user_id = ?
         ORDER BY r.reservation_date DESC, r.reservation_time DESC
     ");
-    $stmt->bind_param("i", $idUtilizador);
-    $stmt->execute();
-    $resultado = $stmt->get_result();
+    $query->bind_param("i", $idUtilizador);
+    $query->execute();
+    $resultado = $query->get_result();
 
     while ($linha = $resultado->fetch_assoc()) {
         $reservas[] = $linha;
     }
 
-    $stmt->close();
+    $query->close();
 
 } catch (Exception $e) {
     error_log("Erro reservations.php: " . $e->getMessage());
@@ -79,11 +79,11 @@ $ligacao->query("
 $navFotoUrl = "";
 $navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
 
-$stmtNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
-$stmtNav->bind_param("i", $idUtilizador); // Nota: em favorites.php a variável chama-se $userId
-$stmtNav->execute();
-$navUser = $stmtNav->get_result()->fetch_assoc();
-$stmtNav->close();
+$queryNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
+$queryNav->bind_param("i", $idUtilizador); // Nota: em favorites.php a variável chama-se $userId
+$queryNav->execute();
+$navUser = $queryNav->get_result()->fetch_assoc();
+$queryNav->close();
 
 if ($navUser) {
     $navInicial = strtoupper(mb_substr($navUser["name"], 0, 1));
@@ -109,44 +109,7 @@ $ligacao->close();
 
 <body>
 
-        <header>
-        <nav class="ah-nav" aria-label="Principal">
-            <div class="container">
-                <a class="ah-brand" href="../index.php" aria-label="Início">
-                    <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
-                    </span>
-                    <span>Stand<b>Automobel</b></span>
-                </a>
-
-                <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <li><a href="../index.php">Início</a></li>
-                    <li><a href="../vehicles.php">Veículos</a></li>
-                    <li><a href="reservations.php" class="active">As minhas reservas</a></li>
-                    <li><a href="favorites.php">Favoritos</a></li>
-                </ul>
-
-                <div class="ah-nav-cta ah-nav-desktop">
-                    <a href="profile.php" aria-label="O meu perfil" title="O meu perfil" style="text-decoration:none;display:inline-flex;align-items:center">
-                        <?php if ($navFotoUrl !== ""): ?>
-                            <img
-                                src="<?php echo htmlspecialchars($navFotoUrl); ?>"
-                                alt="O meu perfil"
-                                width="40"
-                                height="40"
-                                style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);display:block"
-                            >
-                        <?php else: ?>
-                            <span class="ah-brand-mark" style="width:40px;height:40px;border-radius:50%;font:700 1.1rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
-                                <?php echo htmlspecialchars($navInicial); ?>
-                            </span>
-                        <?php endif; ?>
-                    </a>
-                </div>
-            </div>
-        </nav>
-    </header>
-
+            <?php require __DIR__ . "/../navbar.php"; ?>
 
     <main>
         <section class="ah-section">

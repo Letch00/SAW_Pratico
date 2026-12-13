@@ -38,7 +38,7 @@ if (!$reservaId || $reservaId < 1) {
 
 try {
 
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         UPDATE reservations
         SET status = 'cancelled'
         WHERE id = ?
@@ -47,11 +47,11 @@ try {
         AND TIMESTAMP(reservation_date, reservation_time) > NOW()
     ");
 
-    $stmt->bind_param("ii", $reservaId, $userId);
-    $stmt->execute();
+    $query->bind_param("ii", $reservaId, $userId);
+    $query->execute();
 
-    $alteradas = $stmt->affected_rows;
-    $stmt->close();
+    $alteradas = $query->affected_rows;
+    $query->close();
 
     if ($alteradas > 0) {
 

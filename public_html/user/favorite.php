@@ -32,40 +32,40 @@ if ($vehicleId <= 0) {
 try {
 
     // Verificar se já está nos favoritos
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         SELECT id FROM favorites
         WHERE user_id = ? AND vehicle_id = ?
     ");
 
-    $stmt->bind_param("ii", $userId, $vehicleId);
-    $stmt->execute();
+    $query->bind_param("ii", $userId, $vehicleId);
+    $query->execute();
 
-    $existe = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $existe = $query->get_result()->fetch_assoc();
+    $query->close();
 
     if ($existe) {
 
         // Remover dos favoritos
-        $stmt = $ligacao->prepare("
+        $query = $ligacao->prepare("
             DELETE FROM favorites
             WHERE user_id = ? AND vehicle_id = ?
         ");
 
-        $stmt->bind_param("ii", $userId, $vehicleId);
-        $stmt->execute();
-        $stmt->close();
+        $query->bind_param("ii", $userId, $vehicleId);
+        $query->execute();
+        $query->close();
 
     } else {
 
         // Adicionar aos favoritos
-        $stmt = $ligacao->prepare("
+        $query = $ligacao->prepare("
             INSERT INTO favorites (user_id, vehicle_id)
             VALUES (?, ?)
         ");
 
-        $stmt->bind_param("ii", $userId, $vehicleId);
-        $stmt->execute();
-        $stmt->close();
+        $query->bind_param("ii", $userId, $vehicleId);
+        $query->execute();
+        $query->close();
     }
 
     $ligacao->close();

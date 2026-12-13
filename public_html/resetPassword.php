@@ -13,15 +13,15 @@ if (emailValido($email) && tokenValido($token)) {
 
     $tokenHash = hash("sha256", $token);
 
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         SELECT expiry_date
         FROM users
         WHERE reset_link_token = ? AND email = ?
     ");
-    $stmt->bind_param("ss", $tokenHash, $email);
-    $stmt->execute();
-    $linha = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $query->bind_param("ss", $tokenHash, $email);
+    $query->execute();
+    $linha = $query->get_result()->fetch_assoc();
+    $query->close();
 
     // O link só é válido se existir e ainda não tiver expirado
     if ($linha && $linha["expiry_date"] >= date("Y-m-d H:i:s")) {

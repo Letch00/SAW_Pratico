@@ -30,14 +30,14 @@ if (
     exit;
 }
 
-$utilizadores = [];
-$erro = "";
+$users = [];
+$error = "";
 
 if (empty($_SESSION["csrf"])) {
     $_SESSION["csrf"] = bin2hex(random_bytes(32));
 }
 
-$mensagem = "";
+$message = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
@@ -48,41 +48,41 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         !is_string($csrf) ||
         !hash_equals($_SESSION["csrf"], $csrf)
     ) {
-        $erro = "Pedido inválido.";
+        $error = "Pedido inválido.";
 
     } elseif ($userId <= 0 || $userId === (int) $_SESSION["user_id"]) {
 
-        $erro = "Não podes alterar esta conta.";
+        $error = "Não podes alterar esta conta.";
 
     } else {
 
-        $stmt = $ligacao->prepare("
+        $query = $ligacao->prepare("
             UPDATE users
             SET is_active = IF(is_active = 1, 0, 1)
             WHERE id = ? AND role = 'user'
         ");
 
-        $stmt->bind_param("i", $userId);
-        $stmt->execute();
+        $query->bind_param("i", $userId);
+        $query->execute();
 
-        if ($stmt->affected_rows > 0) {
-            $mensagem = "Estado do utilizador atualizado.";
+        if ($query->affected_rows > 0) {
+            $message = "Estado do utilizador atualizado.";
         } else {
-            $erro = "Não foi possível alterar este utilizador.";
+            $error = "Não foi possível alterar este utilizador.";
         }
 
-        $stmt->close();
+        $query->close();
     }
 }
 
 try {
-    $res = $ligacao->query("SELECT id, name, email, role, is_active FROM users ORDER BY id");
-    while ($linha = $res->fetch_assoc()) {
-        $utilizadores[] = $linha;
+    $result = $ligacao->query("SELECT id, name, email, role, is_active FROM users ORDER BY id");
+    while ($row = $result->fetch_assoc()) {
+        $users[] = $row;
     }
 } catch (Exception $e) {
     error_log("Erro admin/users.php: " . $e->getMessage());
-    $erro = "Não foi possível carregar os utilizadores. Tente novamente mais tarde.";
+    $error = "Não foi possível carregar os utilizadores. Tente novamente mais tarde.";
 }
 
 $ligacao->close();
@@ -99,36 +99,7 @@ $ligacao->close();
         rel="stylesheet">
     <link rel="stylesheet" href="../assets/bootstrap.min.css">
     <link rel="stylesheet" href="../assets/style.css">
-    <style>
-        .ah-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
 
-        .ah-table th,
-        .ah-table td {
-            padding: .9rem 1rem;
-            border-bottom: 1px solid var(--ah-line);
-            text-align: left;
-            vertical-align: middle;
-        }
-
-        .ah-table th {
-            color: var(--ah-muted);
-            font-size: .8rem;
-            text-transform: uppercase;
-            letter-spacing: .06em;
-            font-weight: 600;
-        }
-
-        .ah-table td {
-            color: var(--ah-silver);
-        }
-
-        .ah-table tr:hover td {
-            background: var(--ah-surface-2);
-        }
-    </style>
 </head>
 
 <body>
@@ -167,14 +138,14 @@ $ligacao->close();
                     <p class="ah-section-sub">Listagem de todas as contas registadas na plataforma.</p>
                 </div>
 
-                <?php if ($erro != ""): ?>
+                <?php if ($error != ""): ?>
                     <div class="ah-error show mb-4" role="alert">
-                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($error, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
-                <?php if ($mensagem !== ""): ?>
+                <?php if ($message !== ""): ?>
                     <div class="ah-form-success show mb-4">
-                        <?php echo htmlspecialchars($mensagem, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($message, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
 
@@ -191,92 +162,86 @@ $ligacao->close();
                                     <th>Ações</th>
                                 </tr>
                             </thead>
-                            
-<tbody>
 
-    <?php if (count($utilizadores) === 0): ?>
-        <tr>
-            <td colspan="6" style="color:var(--ah-muted)">
-                Ainda não há utilizadores.
-            </td>
-        </tr>
-    <?php endif; ?>
+                            <tbody>
 
-    <?php foreach ($utilizadores as $u): ?>
+                                <?php if (count($users) === 0): ?>
+                                    <tr>
+                                        <td colspan="6" style="color:var(--ah-muted)">
+                                            Ainda não há utilizadores.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
 
-        <tr>
-            <td>#<?php echo (int) $u["id"]; ?></td>
+                                <?php foreach ($users as $u): ?>
 
-            <td style="color:var(--ah-white);font-weight:600">
-                <?php echo htmlspecialchars($u["name"], ENT_QUOTES, "UTF-8"); ?>
-            </td>
+                                    <tr>
+                                        <td>#<?php echo (int) $u["id"]; ?></td>
 
-            <td>
-                <?php echo htmlspecialchars($u["email"], ENT_QUOTES, "UTF-8"); ?>
-            </td>
+                                        <td style="color:var(--ah-white);font-weight:600">
+                                            <?php echo htmlspecialchars($u["name"], ENT_QUOTES, "UTF-8"); ?>
+                                        </td>
 
-            <td>
-                <?php if ($u["role"] === "admin"): ?>
-                    <span class="ah-badge new"
-                        style="position:static;display:inline-block">
-                        Admin
-                    </span>
-                <?php else: ?>
-                    <span class="ah-badge electric"
-                        style="position:static;display:inline-block">
-                        Cliente
-                    </span>
-                <?php endif; ?>
-            </td>
+                                        <td>
+                                            <?php echo htmlspecialchars($u["email"], ENT_QUOTES, "UTF-8"); ?>
+                                        </td>
 
-            <td>
-                <?php if ($u["is_active"] == 1): ?>
-                    <span class="ah-badge new"
-                        style="position:static;display:inline-block">
-                        Ativo
-                    </span>
-                <?php else: ?>
-                    <span class="ah-badge"
-                        style="position:static;display:inline-block">
-                        Desativado
-                    </span>
-                <?php endif; ?>
-            </td>
+                                        <td>
+                                            <?php if ($u["role"] === "admin"): ?>
+                                                <span class="ah-badge new" style="position:static;display:inline-block">
+                                                    Admin
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="ah-badge electric" style="position:static;display:inline-block">
+                                                    Cliente
+                                                </span>
+                                            <?php endif; ?>
+                                        </td>
 
-            <td>
-                <?php if ($u["role"] === "user"): ?>
+                                        <td>
+                                            <?php if ($u["is_active"] == 1): ?>
+                                                <span class="ah-badge new" style="position:static;display:inline-block">
+                                                    Ativo
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="ah-badge" style="position:static;display:inline-block">
+                                                    Desativado
+                                                </span>
+                                            <?php endif; ?>
+                                        </td>
 
-                    <form method="POST" action="users.php">
+                                        <td>
+                                            <?php if ($u["role"] === "user"): ?>
 
-                        <input type="hidden" name="csrf"
-                            value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
+                                                <form method="POST" action="users.php">
 
-                        <input type="hidden" name="user_id"
-                            value="<?php echo (int) $u["id"]; ?>">
+                                                    <input type="hidden" name="csrf"
+                                                        value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
 
-                        <button type="submit"
-                            class="btn btn-ghost btn-sm"
-                            onclick="return confirm('Tens a certeza?')">
+                                                    <input type="hidden" name="user_id" value="<?php echo (int) $u["id"]; ?>">
 
-                            <?php echo $u["is_active"] == 1
-                                ? "Desativar"
-                                : "Ativar"; ?>
+                                                    <button type="submit" class="btn btn-ghost btn-sm"
+                                                        onclick="return confirm('Tens a certeza?')">
 
-                        </button>
+                                                        <?php echo $u["is_active"] == 1
+                                                            ? "Desativar"
+                                                            : "Ativar"; ?>
 
-                    </form>
+                                                    </button>
 
-                <?php else: ?>
+                                                </form>
 
-                    <span style="color:var(--ah-muted)">Admin</span>
+                                            <?php else: ?>
 
-                <?php endif; ?>
-            </td>
-        </tr>
+                                                <span style="color:var(--ah-muted)">Admin</span>
 
-    <?php endforeach; ?>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
 
-</tbody>
+                                <?php endforeach; ?>
+
+                            </tbody>
 
                         </table>
                     </div>

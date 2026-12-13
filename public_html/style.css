@@ -213,7 +213,112 @@ textarea:focus-visible,
   border-bottom-color: var(--ah-line-soft);
   padding: .7rem 0;
 }
-.ah-nav .container { display: flex; align-items: center; justify-content: space-between; }
+
+.ah-nav .container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+}
+
+.ah-nav-links {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.ah-nav-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--ah-blue);
+    color: white;
+    font-weight: 700;
+    text-decoration: none;
+    border: 2px solid var(--ah-line);
+}
+
+/* =====================================================================
+   Detail page
+   ===================================================================== */
+/* Navbar sempre com fundo (senão os links ficam por cima da imagem) */
+.ah-page-detail .ah-nav {
+  background: rgba(10, 12, 15, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom-color: var(--ah-line-soft);
+}
+
+.ah-spec-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ah-spec-table th,
+.ah-spec-table td {
+  padding: .8rem 0;
+  border-bottom: 1px solid var(--ah-line);
+  text-align: left;
+}
+.ah-spec-table th {
+  color: var(--ah-muted);
+  font-weight: 500;
+  width: 45%;
+}
+.ah-spec-table td {
+  color: var(--ah-white);
+  font-weight: 600;
+}
+
+/* Especificações em grelha */
+.ah-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  margin-top: 1.4rem;
+  padding-top: 0;
+  border-top: 0;
+}
+@media (max-width: 991px) {
+  .ah-spec-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 575px) {
+  .ah-spec-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ah-spec-grid .ah-spec-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.3rem;
+  background: var(--ah-surface);
+  border: 1px solid var(--ah-line);
+  border-radius: var(--ah-radius-sm);
+}
+.ah-spec-grid .ah-spec-item svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  color: var(--ah-blue-bright);
+}
+.ah-spec-grid .ah-spec-item small {
+  display: block;
+  margin-bottom: .2rem;
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--ah-muted);
+}
+.ah-spec-grid .ah-spec-item strong {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ah-white);
+}
 
 .ah-brand {
   display: inline-flex;

@@ -32,15 +32,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     } else {
 
-        $stmt = $ligacao->prepare("
+        $query = $ligacao->prepare("
             SELECT id, name, password, role, login_attempts, locked_until, is_active
             FROM users
             WHERE email = ?
         ");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        $user = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $query->bind_param("s", $email);
+        $query->execute();
+        $user = $query->get_result()->fetch_assoc();
+        $query->close();
 
         $now = date("Y-m-d H:i:s");
 
@@ -50,10 +50,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         } elseif ($user && $user["is_active"] == 1 && password_verify($password, $user["password"])) {
 
-            $stmt = $ligacao->prepare("UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?");
-            $stmt->bind_param("i", $user["id"]);
-            $stmt->execute();
-            $stmt->close();
+            $query = $ligacao->prepare("UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?");
+            $query->bind_param("i", $user["id"]);
+            $query->execute();
+            $query->close();
 
             session_regenerate_id(true);
 
@@ -88,10 +88,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $error = "Email ou password incorretos.";
                 }
 
-                $stmt = $ligacao->prepare("UPDATE users SET login_attempts = ?, locked_until = ? WHERE id = ?");
-                $stmt->bind_param("isi", $attempts, $lockedUntil, $user["id"]);
-                $stmt->execute();
-                $stmt->close();
+                $query = $ligacao->prepare("UPDATE users SET login_attempts = ?, locked_until = ? WHERE id = ?");
+                $query->bind_param("isi", $attempts, $lockedUntil, $user["id"]);
+                $query->execute();
+                $query->close();
 
             } else {
                 $error = "Email ou password incorretos.";

@@ -30,20 +30,20 @@ if (
     exit;
 }
 
-$nome = $_SESSION["name"] ?? "Administrador";
+$name = $_SESSION["name"] ?? "Administrador";
 
 $stats = [
-    "utilizadores" => 0,
-    "veiculos" => 0,
-    "reservas_hoje" => 0,
-    "disponiveis" => 0,
+    "users" => 0,
+    "vehicles" => 0,
+    "reservations_today" => 0,
+    "available" => 0,
 ];
 
 try {
-    $stats["utilizadores"] = (int) $ligacao->query("SELECT COUNT(*) FROM users")->fetch_row()[0];
-    $stats["veiculos"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles")->fetch_row()[0];
-    $stats["reservas_hoje"] = (int) $ligacao->query("SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()")->fetch_row()[0];
-    $stats["disponiveis"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles WHERE status = 'available'")->fetch_row()[0];
+    $stats["users"] = (int) $ligacao->query("SELECT COUNT(*) FROM users")->fetch_row()[0];
+    $stats["vehicles"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles")->fetch_row()[0];
+    $stats["reservations_today"] = (int) $ligacao->query("SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()")->fetch_row()[0];
+    $stats["available"] = (int) $ligacao->query("SELECT COUNT(*) FROM vehicles WHERE status = 'disponível'")->fetch_row()[0];
 } catch (Exception $e) {
     error_log("Erro admin/index.php: " . $e->getMessage());
 }
@@ -55,6 +55,10 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Painel - Administração</title>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -89,32 +93,32 @@ $ligacao->close();
                 <div class="ah-section-head mb-4">
                     <span class="ah-eyebrow">Administração</span>
                     <h1 class="ah-section-title">Painel</h1>
-                    <p class="ah-section-sub">Bem-vindo, <?php echo htmlspecialchars($nome, ENT_QUOTES, "UTF-8"); ?>.</p>
+                    <p class="ah-section-sub">Bem-vindo, <?php echo htmlspecialchars($name, ENT_QUOTES, "UTF-8"); ?>.</p>
                 </div>
 
                 <div class="row g-4 mb-5">
                     <div class="col-6 col-lg-3">
                         <div class="ah-booking text-center h-100">
-                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["utilizadores"]; ?></div>
+                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["users"]; ?></div>
                             <p class="mb-0" style="color:var(--ah-muted)">Utilizadores</p>
                         </div>
                     </div>
                     <div class="col-6 col-lg-3">
                         <div class="ah-booking text-center h-100">
-                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["veiculos"]; ?></div>
+                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["vehicles"]; ?></div>
                             <p class="mb-0" style="color:var(--ah-muted)">Veículos</p>
                         </div>
                     </div>
                     <div class="col-6 col-lg-3">
                         <div class="ah-booking text-center h-100">
-                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["reservas_hoje"]; ?></div>
+                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["reservations_today"]; ?></div>
                             <p class="mb-0" style="color:var(--ah-muted)">Test drives hoje</p>
                         </div>
                     </div>
                     <div class="col-6 col-lg-3">
                         <div class="ah-booking text-center h-100">
-                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["disponiveis"]; ?></div>
-                            <p class="mb-0" style="color:var(--ah-muted)">Disponíveis</p>
+                            <div style="font:700 2rem var(--ah-font-display);color:var(--ah-white)"><?php echo (int) $stats["available"]; ?></div>
+                            <p class="mb-0" style="color:var(--ah-muted)">Veículos Disponíveis</p>
                         </div>
                     </div>
                 </div>

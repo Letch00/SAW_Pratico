@@ -24,15 +24,15 @@ if (emailValido($email) && tokenValido($token)) {
 
     $tokenHash = hash("sha256", $token);
 
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         SELECT id, expiry_date
         FROM users
         WHERE reset_link_token = ? AND email = ?
     ");
-    $stmt->bind_param("ss", $tokenHash, $email);
-    $stmt->execute();
-    $linha = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $query->bind_param("ss", $tokenHash, $email);
+    $query->execute();
+    $linha = $query->get_result()->fetch_assoc();
+    $query->close();
 
     if ($linha && $linha["expiry_date"] >= date("Y-m-d H:i:s")) {
         $linkValido = true;
@@ -59,15 +59,15 @@ if ($linkValido) {
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
         // Atualiza a password, limpa o token (link de uso único) e desbloqueia a conta
-        $stmt = $ligacao->prepare("
+        $query = $ligacao->prepare("
             UPDATE users
             SET password = ?, reset_link_token = NULL, expiry_date = NULL,
                 login_attempts = 0, locked_until = NULL
             WHERE id = ?
         ");
-        $stmt->bind_param("si", $passwordHash, $idUtilizador);
+        $query->bind_param("si", $passwordHash, $idUtilizador);
 
-        if ($stmt->execute()) {
+        if ($query->execute()) {
 
             registarLog(
                 $ligacao,
@@ -81,7 +81,7 @@ if ($linkValido) {
             $erro = "Não foi possível alterar a password.";
         }
 
-        $stmt->close();
+        $query->close();
     }
 }
 

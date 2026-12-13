@@ -91,32 +91,32 @@ if (!$dataHora || $dataHora <= new DateTime()) {
 }
 
 try {
-    $stmt = $ligacao->prepare(
+    $query = $ligacao->prepare(
         "SELECT id, status FROM vehicles WHERE id = ?"
     );
-    $stmt->bind_param("i", $idVeiculo);
-    $stmt->execute();
+    $query->bind_param("i", $idVeiculo);
+    $query->execute();
 
-    $veiculo = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $veiculo = $query->get_result()->fetch_assoc();
+    $query->close();
 
     if (!$veiculo) {
         responder(false, "Veículo inexistente.", 404);
     }
 
-    if ($veiculo["status"] !== "available") {
+    if ($veiculo["status"] !== "disponível") {
         responder(false, "Este veículo não está disponível.", 400);
     }
 
     $horaBd = $hora . ":00";
 
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         INSERT INTO reservations
         (user_id, vehicle_id, reservation_date, reservation_time)
         VALUES (?, ?, ?, ?)
     ");
 
-    $stmt->bind_param(
+    $query->bind_param(
         "iiss",
         $idUtilizador,
         $idVeiculo,
@@ -124,9 +124,9 @@ try {
         $horaBd
     );
 
-    $stmt->execute();
+    $query->execute();
     $idReserva = $ligacao->insert_id;
-    $stmt->close();
+    $query->close();
 
     registarLog(
         $ligacao,

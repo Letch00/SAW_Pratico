@@ -89,20 +89,20 @@ try {
 
     $sql .= " ORDER BY brand, model";
 
-    $stmt = $ligacao->prepare($sql);
+    $query = $ligacao->prepare($sql);
 
     if ($tipos != "") {
-        $stmt->bind_param($tipos, ...$valores);
+        $query->bind_param($tipos, ...$valores);
     }
 
-    $stmt->execute();
-    $resultado = $stmt->get_result();
+    $query->execute();
+    $resultado = $query->get_result();
 
     while ($linha = $resultado->fetch_assoc()) {
         $veiculos[] = $linha;
     }
 
-    $stmt->close();
+    $query->close();
 
 } catch (Exception $e) {
     error_log("Erro vehicles.php: " . $e->getMessage());
@@ -115,11 +115,11 @@ $navInicial = strtoupper(mb_substr($_SESSION["name"] ?? "C", 0, 1));
 
 if ($autenticado && !$eAdmin) {
     $idNav = (int) $_SESSION["user_id"];
-    $stmtNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
-    $stmtNav->bind_param("i", $idNav);
-    $stmtNav->execute();
-    $navUser = $stmtNav->get_result()->fetch_assoc();
-    $stmtNav->close();
+    $queryNav = $ligacao->prepare("SELECT name, photo FROM users WHERE id = ?");
+    $queryNav->bind_param("i", $idNav);
+    $queryNav->execute();
+    $navUser = $queryNav->get_result()->fetch_assoc();
+    $queryNav->close();
 
     if ($navUser) {
         $navInicial = strtoupper(mb_substr($navUser["name"], 0, 1));
@@ -144,70 +144,7 @@ $ligacao->close();
 </head>
 
 <body>
-
-    <header>
-        <nav class="ah-nav" aria-label="Principal">
-            <div class="container">
-                <a class="ah-brand" href="index.php" aria-label="Início">
-                    <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
-                                fill="#fff" />
-                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
-                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
-                        </svg>
-                    </span>
-                    <span>Stand<b>Automobel</b></span>
-                </a>
-
-                <ul class="ah-nav-links ah-nav-desktop" role="list">
-                    <?php if ($eAdmin): ?>
-                        <li><a href="index.php">Início</a></li>
-                        <li><a href="admin/index.php">Painel Admin</a></li>
-                        <li><a href="admin/users.php">Utilizadores</a></li>
-                        <li><a href="admin/vehicles.php">Veículos</a></li>
-                        <li><a href="admin/reservations.php">Test drives</a></li>
-                    <?php elseif ($autenticado): ?>
-                        <li><a href="index.php">Início</a></li>
-                        <li><a href="vehicles.php" class="active">Veículos</a></li>
-                        <li><a href="user/reservations.php">As minhas reservas</a></li>
-                        <li><a href="user/favorites.php">Favoritos</a></li>
-                    <?php else: ?>
-                        <li><a href="index.php">Início</a></li>
-                        <li><a href="vehicles.php" class="active">Veículos</a></li>
-                    <?php endif; ?>
-                </ul>
-
-                <div class="ah-nav-cta ah-nav-desktop">
-                    <?php if ($autenticado): ?>
-                        <?php if ($eAdmin): ?>
-                            <a href="logout.php" class="btn btn-ah btn-sm">Sair</a>
-                        <?php else: ?>
-                            <a href="user/profile.php" aria-label="O meu perfil" title="O meu perfil" style="text-decoration:none;display:inline-flex;align-items:center">
-                                <?php if ($navFotoUrl !== ""): ?>
-                                    <img
-                                        src="<?php echo htmlspecialchars($navFotoUrl); ?>"
-                                        alt="O meu perfil"
-                                        width="40"
-                                        height="40"
-                                        style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);display:block"
-                                    >
-                                <?php else: ?>
-                                    <span class="ah-brand-mark" style="width:40px;height:40px;border-radius:50%;font:700 1.1rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
-                                        <?php echo htmlspecialchars($navInicial); ?>
-                                    </span>
-                                <?php endif; ?>
-                            </a>
-                        <?php endif; ?>
-                    <?php else: ?>
-                        <a href="register.php" class="btn btn-ghost btn-sm">Registar</a>
-                        <a href="login.php" class="btn btn-ah btn-sm">Iniciar sessão</a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </nav>
-    </header>
+    <?php require __DIR__ . "/navbar.php"; ?>
 
     <main>
         <section class="ah-section">

@@ -1,13 +1,13 @@
 <?php
 function registarLog($ligacao, $userId, $acao, $descricao)
 {
-    $stmt = $ligacao->prepare("
+    $query = $ligacao->prepare("
         INSERT INTO logs (user_id, action, description)
         VALUES (?, ?, ?)
     ");
 
-    $stmt->bind_param("iss", $userId, $acao, $descricao);
+    $query->bind_param("iss", $userId, $acao, $descricao);
 
-    $stmt->execute();
-    $stmt->close();
+    $query->execute();
+    $query->close();
 }

@@ -37,12 +37,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     } else {
 
-        $stmt = $ligacao->prepare("SELECT id FROM users WHERE email = ?");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
+        $query = $ligacao->prepare("SELECT id FROM users WHERE email = ?");
+        $query->bind_param("s", $email);
+        $query->execute();
 
-        $existe = $stmt->get_result()->num_rows > 0;
-        $stmt->close();
+        $existe = $query->get_result()->num_rows > 0;
+        $query->close();
 
         if ($existe) {
 
@@ -52,20 +52,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
-            $stmt = $ligacao->prepare("
+            $query = $ligacao->prepare("
                 INSERT INTO users (name, email, password)
                 VALUES (?, ?, ?)
             ");
 
-            $stmt->bind_param("sss", $nome, $email, $passwordHash);
+            $query->bind_param("sss", $nome, $email, $passwordHash);
 
-            if ($stmt->execute()) {
+            if ($query->execute()) {
                 $sucesso = "Conta criada com sucesso.";
             } else {
                 $erro = "Não foi possível criar a conta.";
             }
 
-            $stmt->close();
+            $query->close();
         }
     }
 }

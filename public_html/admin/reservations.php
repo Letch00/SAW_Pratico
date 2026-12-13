@@ -10,13 +10,6 @@ session_set_cookie_params([
 ]);
 session_start();
 
-if (empty($_SESSION["csrf"])) {
-    $_SESSION["csrf"] = bin2hex(random_bytes(32));
-}
-
-$mensagem = $_SESSION["mensagem_admin"] ?? "";
-unset($_SESSION["mensagem_admin"]);
-
 // Só administradores
 if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "admin") {
     header("Location: ../login.php");
@@ -37,63 +30,66 @@ if (
     exit;
 }
 
-$reservas = [];
-$erro = "";
-
 if (empty($_SESSION["csrf"])) {
     $_SESSION["csrf"] = bin2hex(random_bytes(32));
 }
 
-$mensagem = $_SESSION["mensagem_admin"] ?? "";
+// Mensagem deixada por cancel_reservation.php (lida uma única vez)
+$message = $_SESSION["mensagem_admin"] ?? "";
 unset($_SESSION["mensagem_admin"]);
 
-// Filtro por dia (GET): tem de ser uma data válida AAAA-MM-DD
-$filtroData = lerTexto(INPUT_GET, "data");
-$dataObj = DateTime::createFromFormat("Y-m-d", $filtroData);
+$reservations = [];
+$error = "";
 
-if ($filtroData !== "" && ($dataObj === false || $dataObj->format("Y-m-d") !== $filtroData)) {
-    $filtroData = "";
-    $erro = "Data inválida.";
+// Filtro por dia (GET): tem de ser uma data válida AAAA-MM-DD
+$dateFilter = lerTexto(INPUT_GET, "data");
+$dateObj = DateTime::createFromFormat("Y-m-d", $dateFilter);
+
+if ($dateFilter !== "" && ($dateObj === false || $dateObj->format("Y-m-d") !== $dateFilter)) {
+    $dateFilter = "";
+    $error = "Data inválida.";
 }
 
 try {
+    // Marca como concluídas as reservas agendadas cuja hora já passou há mais de 1 hora
     $ligacao->query("
-    UPDATE reservations
-    SET status = 'completed'
-    WHERE status = 'active'
-      AND DATE_ADD(CONCAT(reservation_date, ' ', reservation_time), INTERVAL 1 HOUR) <= NOW()
-");
+        UPDATE reservations
+        SET status = 'concluída'
+        WHERE status = 'agendada'
+          AND DATE_ADD(CONCAT(reservation_date, ' ', reservation_time), INTERVAL 1 HOUR) <= NOW()
+    ");
 
     $sql = "
-        SELECT r.id,r.reservation_date,r.reservation_time,r.status,v.brand,v.model,u.name,u.email
+        SELECT r.id, r.reservation_date, r.reservation_time, r.status, v.brand, v.model, u.name, u.email
         FROM reservations r
         JOIN vehicles v ON v.id = r.vehicle_id
         JOIN users u ON u.id = r.user_id
     ";
 
-    if ($filtroData !== "") {
+    if ($dateFilter !== "") {
         $sql .= " WHERE r.reservation_date = ?";
     }
 
     $sql .= " ORDER BY r.reservation_date, r.reservation_time";
 
-    $stmt = $ligacao->prepare($sql);
+    $query = $ligacao->prepare($sql);
 
-    if ($filtroData !== "") {
-        $stmt->bind_param("s", $filtroData);
+    if ($dateFilter !== "") {
+        $query->bind_param("s", $dateFilter);
     }
 
-    $stmt->execute();
-    $resultado = $stmt->get_result();
+    $query->execute();
+    $result = $query->get_result();
 
-    while ($linha = $resultado->fetch_assoc()) {
-        $reservas[] = $linha;
+    while ($row = $result->fetch_assoc()) {
+        $reservations[] = $row;
     }
 
-    $stmt->close();
+    $query->close();
+
 } catch (Exception $e) {
     error_log("Erro admin/reservations.php: " . $e->getMessage());
-    $erro = "Não foi possível carregar as marcações. Tente novamente mais tarde.";
+    $error = "Não foi possível carregar as marcações. Tente novamente mais tarde.";
 }
 
 $ligacao->close();
@@ -103,77 +99,66 @@ $ligacao->close();
 <html lang="pt-PT">
 
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Marcações de test drive - Administração</title>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="../assets/bootstrap.min.css">
     <link rel="stylesheet" href="../assets/style.css">
-    <style>
-        .ah-table { width: 100%; border-collapse: collapse; }
-        .ah-table th, .ah-table td {
-            padding: .9rem 1rem;
-            border-bottom: 1px solid var(--ah-line);
-            text-align: left;
-            vertical-align: middle;
-        }
-        .ah-table th {
-            color: var(--ah-muted);
-            font-size: .78rem;
-            text-transform: uppercase;
-            letter-spacing: .06em;
-            font-weight: 600;
-        }
-        .ah-table td { color: var(--ah-silver); }
-        .ah-table tr:hover td { background: var(--ah-surface-2); }
-    </style>
 </head>
 
 <body>
-
     <header>
         <nav class="ah-nav" aria-label="Administração">
             <div class="container">
                 <a class="ah-brand" href="index.php" aria-label="Admin">
                     <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path
+                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
+                                fill="#fff" />
+                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
+                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
+                        </svg>
                     </span>
                     <span>Stand<b>Automobel</b></span>
                 </a>
-
                 <div class="ah-nav-cta ah-nav-desktop">
                     <a href="../logout.php" class="btn btn-ah btn-sm">Sair</a>
                 </div>
             </div>
         </nav>
     </header>
-
     <main>
         <section class="ah-section">
             <div class="container">
-
                 <div class="ah-section-head mb-4">
                     <span class="ah-eyebrow">Administração</span>
                     <h1 class="ah-section-title">Marcações de test drive</h1>
                     <p class="ah-section-sub">Listagem por dia e veículo. Só pode existir uma marcação por dia/hora.</p>
                 </div>
-
-                <?php if ($erro != ""): ?>
+                <?php if ($error != ""): ?>
                     <div class="ah-error show mb-4" role="alert">
-                        <?php echo htmlspecialchars($erro, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($error, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
-                <?php if ($mensagem !== ""): ?>
+                <?php if ($message !== ""): ?>
                     <div class="ah-form-success show mb-4" role="status">
-                        <?php echo htmlspecialchars($mensagem, ENT_QUOTES, "UTF-8"); ?>
+                        <?php echo htmlspecialchars($message, ENT_QUOTES, "UTF-8"); ?>
                     </div>
                 <?php endif; ?>
-
                 <div class="ah-booking mb-4">
                     <form method="GET" action="reservations.php" class="row g-3 align-items-end">
                         <div class="col-md-4">
                             <div class="ah-form-group mb-0">
                                 <label for="data">Filtrar por dia</label>
-                                <input class="ah-form-control" type="date" id="data" name="data" value="<?php echo htmlspecialchars($filtroData, ENT_QUOTES, "UTF-8"); ?>">
+                                <input class="ah-form-control" type="date" id="data" name="data"
+                                    value="<?php echo htmlspecialchars($dateFilter, ENT_QUOTES, "UTF-8"); ?>">
                             </div>
                         </div>
                         <div class="col-md-4 d-flex gap-2">
@@ -182,7 +167,6 @@ $ligacao->close();
                         </div>
                     </form>
                 </div>
-
                 <div class="ah-booking" style="padding:0;overflow:hidden">
                     <div class="table-responsive">
                         <table class="ah-table">
@@ -197,123 +181,74 @@ $ligacao->close();
                                     <th>Ações</th>
                                 </tr>
                             </thead>
-                            
-<tbody>
 
-    <?php if (count($reservas) === 0): ?>
-
-        <tr>
-            <td colspan="7" style="color:var(--ah-muted)">
-                Sem marcações para o filtro escolhido.
-            </td>
-        </tr>
-
-    <?php endif; ?>
-
-    <?php foreach ($reservas as $r): ?>
-
-        <tr>
-
-            <td style="color:var(--ah-white);font-weight:600">
-                <?php echo htmlspecialchars(
-                    date("d/m/Y", strtotime($r["reservation_date"])),
-                    ENT_QUOTES,
-                    "UTF-8"
-                ); ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars(
-                    substr($r["reservation_time"], 0, 5),
-                    ENT_QUOTES,
-                    "UTF-8"
-                ); ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars(
-                    $r["brand"] . " " . $r["model"],
-                    ENT_QUOTES,
-                    "UTF-8"
-                ); ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars($r["name"], ENT_QUOTES, "UTF-8"); ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars($r["email"], ENT_QUOTES, "UTF-8"); ?>
-            </td>
-
-            <td>
-                <?php
-                $estadosReserva = [
-                    "active" => "Agendada",
-                    "completed" => "Concluída",
-                    "cancelled" => "Cancelada"
-                ];
-
-                echo htmlspecialchars(
-                    $estadosReserva[$r["status"]] ?? "Desconhecido",
-                    ENT_QUOTES,
-                    "UTF-8"
-                );
-                ?>
-            </td>
-
-            <td>
-
-                <?php if ($r["status"] !== "cancelled"): ?>
-
-                    <form method="POST" action="cancel_reservation.php">
-
-                        <input
-                            type="hidden"
-                            name="csrf"
-                            value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>"
-                        >
-
-                        <input
-                            type="hidden"
-                            name="reservation_id"
-                            value="<?php echo (int) $r["id"]; ?>"
-                        >
-
-                        <button
-                            type="submit"
-                            class="btn btn-ghost btn-sm"
-                            onclick="return confirm('Cancelar esta reserva?')"
-                        >
-                            Cancelar
-                        </button>
-
-                    </form>
-
-                <?php else: ?>
-
-                    <span style="color:var(--ah-muted)">
-                        Sem ações
-                    </span>
-
-                <?php endif; ?>
-
-            </td>
-
-        </tr>
-
-    <?php endforeach; ?>
-
-</tbody>
-
+                            <tbody>
+                                <?php if (count($reservations) === 0): ?>
+                                    <tr>
+                                        <td colspan="7" style="color:var(--ah-muted)">
+                                            Sem marcações para o filtro escolhido.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                                <?php foreach ($reservations as $r): ?>
+                                    <tr>
+                                        <td style="color:var(--ah-white);font-weight:600">
+                                            <?php echo htmlspecialchars(
+                                                date("d/m/Y", strtotime($r["reservation_date"])),
+                                                ENT_QUOTES,
+                                                "UTF-8"
+                                            ); ?>
+                                        </td>
+                                        <td>
+                                            <?php echo htmlspecialchars(
+                                                substr($r["reservation_time"], 0, 5),
+                                                ENT_QUOTES,
+                                                "UTF-8"
+                                            ); ?>
+                                        </td>
+                                        <td>
+                                            <?php echo htmlspecialchars(
+                                                $r["brand"] . " " . $r["model"],
+                                                ENT_QUOTES,
+                                                "UTF-8"
+                                            ); ?>
+                                        </td>
+                                        <td>
+                                            <?php echo htmlspecialchars($r["name"], ENT_QUOTES, "UTF-8"); ?>
+                                        </td>
+                                        <td>
+                                            <?php echo htmlspecialchars($r["email"], ENT_QUOTES, "UTF-8"); ?>
+                                        </td>
+                                        <td>
+                                            <?php echo htmlspecialchars(ucfirst($r["status"]), ENT_QUOTES, "UTF-8"); ?>
+                                        </td>
+                                        <td>
+                                            <?php if ($r["status"] === "agendada"): ?>
+                                                <form method="POST" action="cancel_reservation.php">
+                                                    <input type="hidden" name="csrf"
+                                                        value="<?php echo htmlspecialchars($_SESSION["csrf"], ENT_QUOTES, "UTF-8"); ?>">
+                                                    <input type="hidden" name="reservation_id"
+                                                        value="<?php echo (int) $r["id"]; ?>">
+                                                    <button type="submit" class="btn btn-ghost btn-sm"
+                                                        onclick="return confirm('Cancelar esta reserva?')">
+                                                        Cancelar
+                                                    </button>
+                                                </form>
+                                            <?php else: ?>
+                                                <span style="color:var(--ah-muted)">
+                                                    Sem ações
+                                                </span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
                         </table>
                     </div>
                 </div>
-
             </div>
         </section>
     </main>
-
 </body>
 
 </html>
