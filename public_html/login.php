@@ -43,7 +43,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     } else {
 
         $query = $ligacao->prepare("
-            SELECT id, name, password, role, login_attempts, locked_until, is_active
+            SELECT id, name, password, role, photo, login_attempts, locked_until, is_active
             FROM users
             WHERE email = ?
         ");
@@ -72,24 +72,29 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION["role"] = $user["role"];
             $_SESSION["ip"] = $_SERVER["REMOTE_ADDR"];
             $_SESSION["agent"] = $_SERVER["HTTP_USER_AGENT"] ?? "";
-if (isset($_POST["remember"]) && $_POST["remember"] === "1") {
-    $token           = bin2hex(random_bytes(32));
-    $tokenHash       = hash("sha256", $token);
-    $expiryTimestamp = time() + (7 * 24 * 60 * 60); // 1 semana
-    $expiryDate      = date("Y-m-d H:i:s", $expiryTimestamp);
 
-    $stmtToken = $ligacao->prepare("UPDATE users SET remember_token = ?, remember_expiry = ? WHERE id = ?");
-    $stmtToken->bind_param("ssi", $tokenHash, $expiryDate, $user["id"]);
-    $stmtToken->execute();
-    $stmtToken->close();
+            $_SESSION["photo_url"] = !empty($user["photo"])
+                ? "/" . $user["photo"]
+                : "";
 
-    setcookie("remember_me", $user["id"] . ":" . $token, [
-        "expires"  => $expiryTimestamp,
-        "path"     => "/",
-        "httponly" => true,
-        "samesite" => "Lax"
-    ]);
-}
+            if (isset($_POST["remember"]) && $_POST["remember"] === "1") {
+                $token = bin2hex(random_bytes(32));
+                $tokenHash = hash("sha256", $token);
+                $expiryTimestamp = time() + (7 * 24 * 60 * 60); // 1 semana
+                $expiryDate = date("Y-m-d H:i:s", $expiryTimestamp);
+
+                $stmtToken = $ligacao->prepare("UPDATE users SET remember_token = ?, remember_expiry = ? WHERE id = ?");
+                $stmtToken->bind_param("ssi", $tokenHash, $expiryDate, $user["id"]);
+                $stmtToken->execute();
+                $stmtToken->close();
+
+                setcookie("remember_me", $user["id"] . ":" . $token, [
+                    "expires" => $expiryTimestamp,
+                    "path" => "/",
+                    "httponly" => true,
+                    "samesite" => "Lax"
+                ]);
+            }
 
             if ($user["role"] == "admin") {
                 header("Location: admin/index.php");
@@ -150,7 +155,13 @@ $ligacao->close();
             <div class="container">
                 <a class="ah-brand" href="index.php" aria-label="Início">
                     <span class="ah-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" fill="#fff"/><circle cx="7" cy="15" r="1.3" fill="#2f6bff"/><circle cx="17" cy="15" r="1.3" fill="#2f6bff"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path
+                                d="M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"
+                                fill="#fff" />
+                            <circle cx="7" cy="15" r="1.3" fill="#2f6bff" />
+                            <circle cx="17" cy="15" r="1.3" fill="#2f6bff" />
+                        </svg>
                     </span>
                     <span>Stand<b>Automobel</b></span>
                 </a>
@@ -193,12 +204,12 @@ $ligacao->close();
                                  <?php echo $error != "" ? " invalid" : ""; ?>" type="password" id="password"
                                     name="password" placeholder="••••••••" autocomplete="current-password">
                             </div>
-<div class="form-check mb-3">
-    <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">
-    <label class="form-check-label" for="remember" style="color:var(--ah-muted)">
-        Manter sessão iniciada (7 dias)
-    </label>
-</div>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">
+                                <label class="form-check-label" for="remember" style="color:var(--ah-muted)">
+                                    Manter sessão iniciada (7 dias)
+                                </label>
+                            </div>
 
                             <button type="submit" class="btn btn-ah btn-lg w-100">Entrar</button>
 

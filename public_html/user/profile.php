@@ -5,7 +5,7 @@ use PHPMailer\PHPMailer\Exception;
 
 session_set_cookie_params([
     "lifetime" => 0,
-    "path"     => "/",
+    "path" => "/",
     "httponly" => true,
     "samesite" => "Lax"
 ]);
@@ -171,6 +171,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $query->bind_param("i", $idUser);
 
             if ($query->execute()) {
+                $_SESSION["photo_url"] = "";
+
                 $successPhoto = "Foto de perfil removida.";
                 registarLog($ligacao, $idUser, "photo_removed", "Removeu a foto de perfil");
             } else {
@@ -209,7 +211,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     $info = @getimagesize($file["tmp_name"]);
                     $allowedTypes = [
                         IMAGETYPE_JPEG => "jpg",
-                        IMAGETYPE_PNG  => "png",
+                        IMAGETYPE_PNG => "png",
                         IMAGETYPE_WEBP => "webp",
                     ];
 
@@ -253,6 +255,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             $query->bind_param("si", $dbPath, $idUser);
 
                             if ($query->execute()) {
+                                $_SESSION["photo_url"] = "/" . $dbPath;
+
                                 $successPhoto = "Foto de perfil atualizada com sucesso.";
                                 registarLog($ligacao, $idUser, "photo_updated", "Atualizou a foto de perfil");
                             } else {
@@ -333,20 +337,18 @@ if (!$user) {
 $initial = mb_strtoupper(mb_substr($user["name"], 0, 1));
 
 $photoUrl = "";
+
 if (!empty($user["photo"])) {
     $diskPath = __DIR__ . "/../" . $user["photo"];
+
     if (is_file($diskPath)) {
-        $photoUrl = "../" . $user["photo"];
+        $photoUrl = "/" . $user["photo"];
     }
 }
-$navPhotoUrl = "";
-if (!empty($user["photo"])) {
-    $diskPath = __DIR__ . "/../" . $user["photo"];
-    if (is_file($diskPath)) {
-        $navPhotoUrl = "../" . $user["photo"];  // estás em /user/
-        $photoUrl = $navPhotoUrl;
-    }
-}
+
+$_SESSION["photo_url"] = $photoUrl;
+
+
 ?>
 <!DOCTYPE html>
 <html lang="pt-PT">
@@ -354,7 +356,9 @@ if (!empty($user["photo"])) {
 <head>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="../assets/bootstrap.min.css">
     <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -363,9 +367,8 @@ if (!empty($user["photo"])) {
 
     <!-- ============ NAVBAR ============ -->
     <?php
-$navPhotoUrl = $photoUrl; // para a navbar mostrar a foto
-require __DIR__ . "/../navbar.php";
-?>
+    require __DIR__ . "/../navbar.php";
+    ?>
 
 
     <!-- ============ PERFIL ============ -->
@@ -380,330 +383,300 @@ require __DIR__ . "/../navbar.php";
 
                 <div class="row g-4 align-items-start">
                     <!-- Coluna Direita: Definições da Conta -->
-                    
-                <div class="row g-4 align-items-start">
 
-                    <!-- COLUNA ESQUERDA: PERFIL -->
-                    <div class="col-lg-4">
-                        <div class="ah-booking text-center">
+                    <div class="row g-4 align-items-start">
 
-                            <?php if ($photoUrl != ""): ?>
-                                <img
-                                    src="<?php echo htmlspecialchars($photoUrl); ?>"
-                                    alt="Foto de perfil"
-                                    width="96"
-                                    height="96"
-                                    class="mx-auto mb-3"
-                                    style="width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;border:2px solid var(--ah-line)"
-                                >
-                            <?php else: ?>
-                                <div class="ah-brand-mark mx-auto mb-3" style="width:96px;height:96px;border-radius:50%;font:700 2.4rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
-                                    <?php echo htmlspecialchars($initial); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <h2 style="font-size:1.45rem;margin-bottom:.2rem">
-                                <?php echo htmlspecialchars($user["name"]); ?>
-                            </h2>
-
-                            <p class="mb-3" style="color:var(--ah-muted);font-size:.92rem">
-                                <?php echo htmlspecialchars($user["email"]); ?>
-                            </p>
-
-                            <div class="d-flex justify-content-center gap-2 mb-4">
-                                <span class="ah-badge new" style="position:static;display:inline-block">
-                                    <?php echo $user["role"] == "admin" ? "Administrador" : "Cliente"; ?>
-                                </span>
-
-                                <span class="ah-badge" style="position:static;display:inline-block">
-                                    Verificado
-                                </span>
-                            </div>
-
-                            <!-- PRÓXIMO TEST DRIVE -->
-                            <div class="text-start p-3 mb-3" style="border:1px solid var(--ah-line);border-radius:12px;background:var(--ah-surface-2)">
-                                <div style="font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);margin-bottom:.35rem">
-                                    Próximo test drive
-                                </div>
-
-                                <?php if ($nextReservation): ?>
-                                    <div style="color:var(--ah-white);font-weight:600;font-size:.95rem">
-                                        <?php echo htmlspecialchars($nextReservation["brand"] . " " . $nextReservation["model"]); ?>
-                                    </div>
-
-                                    <div style="color:var(--ah-blue-bright);font-size:.88rem;margin-top:.15rem">
-                                        <?php echo htmlspecialchars(date("d/m/Y", strtotime($nextReservation["reservation_date"]))); ?>
-                                        às
-                                        <?php echo htmlspecialchars(substr($nextReservation["reservation_time"], 0, 5)); ?>
-                                    </div>
-                                <?php else: ?>
-                                    <div style="color:var(--ah-muted);font-size:.9rem">
-                                        Sem test drives agendados.
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-
-                            <!-- ÚLTIMA ATIVIDADE -->
-                            <?php if ($lastActivity): ?>
-                                <div class="text-start p-3 mb-4" style="border:1px solid var(--ah-line);border-radius:12px;background:var(--ah-surface-2)">
-                                    <div style="font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);margin-bottom:.35rem">
-                                        Última atividade
-                                    </div>
-
-                                    <div style="color:var(--ah-white);font-size:.88rem">
-                                        <?php echo htmlspecialchars($lastActivity["description"]); ?>
-                                    </div>
-
-                                    <div style="color:var(--ah-muted);font-size:.8rem;margin-top:.2rem">
-                                        <?php echo htmlspecialchars(date("d/m/Y H:i", strtotime($lastActivity["created_at"]))); ?>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- TERMINAR SESSÃO -->
-                            <a href="../logout.php" class="btn btn-ah w-100">
-                                Terminar sessão
-                            </a>
-
-                            <hr style="border-color:var(--ah-line);margin:1.5rem 0">
-
-                            <!-- DESATIVAR CONTA -->
-                            <div class="text-start">
-                                <h2 class="ah-section-title mb-2" style="font-size:1.2rem">
-                                    Desativar conta
-                                </h2>
-
-                                <p class="mb-3" style="color:var(--ah-muted);font-size:.9rem">
-                                    Ao desativar a conta perdeá o acesso à sua conta.
-                                </p><br>
-
-                                <?php if ($errorAccount != ""): ?>
-                                    <div class="ah-error show mb-3" role="alert">
-                                        <?php echo htmlspecialchars($errorAccount); ?>
-                                    </div>
-                                <?php endif; ?>
-
-                                <form method="POST" action="profile.php" novalidate>
-                                    <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
-                                    <input type="hidden" name="acao" value="desativar_conta">
-
-                                    <button
-                                        type="submit"
-                                        class="btn btn-ghost btn-sm w-100"
-                                        onclick="return confirm('Tem a certeza de que quer desativar a tua conta? Terá de criar outra para ter acesso novamente.')"
-                                    >
-                                        Desativar a minha conta
-                                    </button>
-                                </form>
-                            </div>
-
-                        </div>
-                    </div>
-
-
-                    <!-- DEFINIÇÕES -->
-                    <div class="col-lg-8">
-
-                        <!-- FOTO E DADOS PESSOAIS -->
-                        <div class="ah-booking mb-4">
-                            <h2 class="ah-section-title mb-2" style="font-size:1.45rem">
-                                Foto de perfil
-                            </h2>
-
-                            <?php if ($successPhoto != ""): ?>
-                                <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($successPhoto); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if ($errorPhoto != ""): ?>
-                                <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($errorPhoto); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <!-- PRÉ-VISUALIZAÇÃO DA FOTO -->
-                            <div class="d-flex align-items-center gap-3 mb-3">
+                        <!-- COLUNA ESQUERDA: PERFIL -->
+                        <div class="col-lg-4">
+                            <div class="ah-booking text-center">
 
                                 <?php if ($photoUrl != ""): ?>
-                                    <img
-                                        id="previewFoto"
-                                        src="<?php echo htmlspecialchars($photoUrl); ?>"
-                                        alt="Pré-visualização"
-                                        width="64"
-                                        height="64"
-                                        style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);flex-shrink:0"
-                                    >
+                                    <img src="<?php echo htmlspecialchars($photoUrl); ?>" alt="Foto de perfil" width="96"
+                                        height="96" class="mx-auto mb-3"
+                                        style="width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;border:2px solid var(--ah-line)">
                                 <?php else: ?>
-                                    <img
-                                        id="previewFoto"
-                                        src=""
-                                        alt="Pré-visualização"
-                                        width="64"
-                                        height="64"
-                                        style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);flex-shrink:0;display:none"
-                                    >
-
-                                    <div
-                                        id="previewInicial"
-                                        class="ah-brand-mark"
-                                        style="width:64px;height:64px;border-radius:50%;font:700 1.6rem var(--ah-font-display);color:#fff;display:grid;place-items:center;flex-shrink:0"
-                                    >
+                                    <div class="ah-brand-mark mx-auto mb-3"
+                                        style="width:96px;height:96px;border-radius:50%;font:700 2.4rem var(--ah-font-display);color:#fff;display:grid;place-items:center">
                                         <?php echo htmlspecialchars($initial); ?>
                                     </div>
                                 <?php endif; ?>
 
-                                <div style="font-size:.9rem;color:var(--ah-muted)">
-                                    A foto escolhida aparece também no canto superior direito da barra de navegação.
-                                </div>
+                                <h2 style="font-size:1.45rem;margin-bottom:.2rem">
+                                    <?php echo htmlspecialchars($user["name"]); ?>
+                                </h2>
 
-                            </div>
-
-                            <!-- ALTERAR FOTO -->
-                            <form id="formUploadFoto" method="POST" action="profile.php" enctype="multipart/form-data" novalidate>
-                                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
-                                <input type="hidden" name="acao" value="foto">
-
-                                <div class="ah-form-group">
-                                    <label for="foto">Selecionar nova imagem</label>
-                                    <input
-                                        class="ah-form-control"
-                                        type="file"
-                                        id="foto"
-                                        name="foto"
-                                        accept="image/jpeg,image/png,image/webp"
-                                    >
-                                </div>
-                            </form>
-
-                            <!-- FORMULÁRIO DE REMOVER  -->
-                            <?php if ($photoUrl != ""): ?>
-                                <form id="formRemoverFoto" method="POST" action="profile.php" novalidate>
-                                    <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
-                                    <input type="hidden" name="acao" value="remover_foto">
-                                </form>
-                            <?php endif; ?>
-                            
-                            <!-- BOTÕES LADO A LADO -->
-                            <div class="d-flex flex-wrap gap-2 align-items-center">
-                                <button type="submit" form="formUploadFoto" class="btn btn-ah">
-                                    Guardar foto
-                                </button>
-                            
-                                <?php if ($photoUrl != ""): ?>
-                                    <button
-                                        type="submit"
-                                        form="formRemoverFoto"
-                                        class="btn btn-ghost"
-                                        onclick="return confirm('Tens a certeza de que queres remover a foto de perfil?')"
-                                    >
-                                        Remover foto atual
-                                    </button>
-                                <?php endif; ?>
-                            </div>
-
-
-                            <hr style="border-color:var(--ah-line);margin:1.5rem 0">
-                            <h2 class="ah-section-title mb-3" style="font-size:1.2rem">
-                                Dados pessoais
-                            </h2>
-
-                            <?php if ($successData != ""): ?>
-                                <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($successData); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if ($errorData != ""): ?>
-                                <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($errorData); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <form method="POST" action="profile.php" novalidate>
-                                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
-                                <input type="hidden" name="acao" value="dados">
-
-                                <div class="row g-3 mb-3">
-
-                                    <div class="col-md-6">
-                                        <div class="ah-form-group mb-0">
-                                            <label for="name">Nome completo</label>
-
-                                            <input
-                                                class="ah-form-control"
-                                                type="text"
-                                                id="name"
-                                                name="name"
-                                                value="<?php echo htmlspecialchars($user["name"]); ?>"
-                                                autocomplete="name"
-                                            >
-                                        </div>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <div class="ah-form-group mb-0">
-                                            <label for="email">Email da conta</label>
-
-                                            <input
-                                                class="ah-form-control"
-                                                type="email"
-                                                id="email"
-                                                value="<?php echo htmlspecialchars($user["email"]); ?>"
-                                                disabled
-                                            >
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                                <button type="submit" class="btn btn-ah">
-                                    Guardar alterações
-                                </button>
-                            </form>
-
-                        </div>
-
-
-                        <!-- SEGURANÇA / PASSWORD -->
-                        <div class="ah-booking mb-4">
-                            <h2 class="ah-section-title mb-2" style="font-size:1.45rem">
-                                Alterar password
-                            </h2>
-
-                            <p class="mb-4" style="color:var(--ah-muted)">
-                                Por segurança, a alteração de password é confirmada por email.
-                                Enviaremos uma ligação válida durante 60 minutos para
-                                <strong style="color:var(--ah-white)">
+                                <p class="mb-3" style="color:var(--ah-muted);font-size:.92rem">
                                     <?php echo htmlspecialchars($user["email"]); ?>
-                                </strong>.
-                            </p>
+                                </p>
 
-                            <?php if ($successPassword != ""): ?>
-                                <div class="ah-form-success show mb-3" role="status">
-                                    <?php echo htmlspecialchars($successPassword); ?>
+                                <div class="d-flex justify-content-center gap-2 mb-4">
+                                    <span class="ah-badge new" style="position:static;display:inline-block">
+                                        <?php echo $user["role"] == "admin" ? "Administrador" : "Cliente"; ?>
+                                    </span>
+
+                                    <span class="ah-badge" style="position:static;display:inline-block">
+                                        Verificado
+                                    </span>
                                 </div>
-                            <?php endif; ?>
 
-                            <?php if ($errorPassword != ""): ?>
-                                <div class="ah-error show mb-3" role="alert">
-                                    <?php echo htmlspecialchars($errorPassword); ?>
+                                <!-- PRÓXIMO TEST DRIVE -->
+                                <div class="text-start p-3 mb-3"
+                                    style="border:1px solid var(--ah-line);border-radius:12px;background:var(--ah-surface-2)">
+                                    <div
+                                        style="font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);margin-bottom:.35rem">
+                                        Próximo test drive
+                                    </div>
+
+                                    <?php if ($nextReservation): ?>
+                                        <div style="color:var(--ah-white);font-weight:600;font-size:.95rem">
+                                            <?php echo htmlspecialchars($nextReservation["brand"] . " " . $nextReservation["model"]); ?>
+                                        </div>
+
+                                        <div style="color:var(--ah-blue-bright);font-size:.88rem;margin-top:.15rem">
+                                            <?php echo htmlspecialchars(date("d/m/Y", strtotime($nextReservation["reservation_date"]))); ?>
+                                            às
+                                            <?php echo htmlspecialchars(substr($nextReservation["reservation_time"], 0, 5)); ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div style="color:var(--ah-muted);font-size:.9rem">
+                                            Sem test drives agendados.
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
-                            <?php endif; ?>
 
-                            <form method="POST" action="profile.php" novalidate>
-                                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
-                                <input type="hidden" name="acao" value="reset_email">
+                                <!-- ÚLTIMA ATIVIDADE -->
+                                <?php if ($lastActivity): ?>
+                                    <div class="text-start p-3 mb-4"
+                                        style="border:1px solid var(--ah-line);border-radius:12px;background:var(--ah-surface-2)">
+                                        <div
+                                            style="font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ah-muted);margin-bottom:.35rem">
+                                            Última atividade
+                                        </div>
 
-                                <button type="submit" class="btn btn-ah">
-                                    Enviar link para repor password
-                                </button>
-                            </form>
+                                        <div style="color:var(--ah-white);font-size:.88rem">
+                                            <?php echo htmlspecialchars($lastActivity["description"]); ?>
+                                        </div>
 
+                                        <div style="color:var(--ah-muted);font-size:.8rem;margin-top:.2rem">
+                                            <?php echo htmlspecialchars(date("d/m/Y H:i", strtotime($lastActivity["created_at"]))); ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+
+                                <!-- TERMINAR SESSÃO -->
+                                <a href="../logout.php" class="btn btn-ah w-100">
+                                    Terminar sessão
+                                </a>
+
+                                <hr style="border-color:var(--ah-line);margin:1.5rem 0">
+
+                                <!-- DESATIVAR CONTA -->
+                                <div class="text-start">
+                                    <h2 class="ah-section-title mb-2" style="font-size:1.2rem">
+                                        Desativar conta
+                                    </h2>
+
+                                    <p class="mb-3" style="color:var(--ah-muted);font-size:.9rem">
+                                        Ao desativar a conta perdeá o acesso à sua conta.
+                                    </p><br>
+
+                                    <?php if ($errorAccount != ""): ?>
+                                        <div class="ah-error show mb-3" role="alert">
+                                            <?php echo htmlspecialchars($errorAccount); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <form method="POST" action="profile.php" novalidate>
+                                        <input type="hidden" name="csrf"
+                                            value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                        <input type="hidden" name="acao" value="desativar_conta">
+
+                                        <button type="submit" class="btn btn-ghost btn-sm w-100"
+                                            onclick="return confirm('Tem a certeza de que quer desativar a tua conta? Terá de criar outra para ter acesso novamente.')">
+                                            Desativar a minha conta
+                                        </button>
+                                    </form>
+                                </div>
+
+                            </div>
                         </div>
 
+
+                        <!-- DEFINIÇÕES -->
+                        <div class="col-lg-8">
+
+                            <!-- FOTO E DADOS PESSOAIS -->
+                            <div class="ah-booking mb-4">
+                                <h2 class="ah-section-title mb-2" style="font-size:1.45rem">
+                                    Foto de perfil
+                                </h2>
+
+                                <?php if ($successPhoto != ""): ?>
+                                    <div class="ah-form-success show mb-3" role="status">
+                                        <?php echo htmlspecialchars($successPhoto); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if ($errorPhoto != ""): ?>
+                                    <div class="ah-error show mb-3" role="alert">
+                                        <?php echo htmlspecialchars($errorPhoto); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <!-- PRÉ-VISUALIZAÇÃO DA FOTO -->
+                                <div class="d-flex align-items-center gap-3 mb-3">
+
+                                    <?php if ($photoUrl != ""): ?>
+                                        <img id="previewFoto" src="<?php echo htmlspecialchars($photoUrl); ?>"
+                                            alt="Pré-visualização" width="64" height="64"
+                                            style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);flex-shrink:0">
+                                    <?php else: ?>
+                                        <img id="previewFoto" src="" alt="Pré-visualização" width="64" height="64"
+                                            style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--ah-line);flex-shrink:0;display:none">
+
+                                        <div id="previewInicial" class="ah-brand-mark"
+                                            style="width:64px;height:64px;border-radius:50%;font:700 1.6rem var(--ah-font-display);color:#fff;display:grid;place-items:center;flex-shrink:0">
+                                            <?php echo htmlspecialchars($initial); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <div style="font-size:.9rem;color:var(--ah-muted)">
+                                        A foto escolhida aparece também no canto superior direito da barra de navegação.
+                                    </div>
+
+                                </div>
+
+                                <!-- ALTERAR FOTO -->
+                                <form id="formUploadFoto" method="POST" action="profile.php"
+                                    enctype="multipart/form-data" novalidate>
+                                    <input type="hidden" name="csrf"
+                                        value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                    <input type="hidden" name="acao" value="foto">
+
+                                    <div class="ah-form-group">
+                                        <label for="foto">Selecionar nova imagem</label>
+                                        <input class="ah-form-control" type="file" id="foto" name="foto"
+                                            accept="image/jpeg,image/png,image/webp">
+                                    </div>
+                                </form>
+
+                                <!-- FORMULÁRIO DE REMOVER  -->
+                                <?php if ($photoUrl != ""): ?>
+                                    <form id="formRemoverFoto" method="POST" action="profile.php" novalidate>
+                                        <input type="hidden" name="csrf"
+                                            value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                        <input type="hidden" name="acao" value="remover_foto">
+                                    </form>
+                                <?php endif; ?>
+
+                                <!-- BOTÕES LADO A LADO -->
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <button type="submit" form="formUploadFoto" class="btn btn-ah">
+                                        Guardar foto
+                                    </button>
+
+                                    <?php if ($photoUrl != ""): ?>
+                                        <button type="submit" form="formRemoverFoto" class="btn btn-ghost"
+                                            onclick="return confirm('Tens a certeza de que queres remover a foto de perfil?')">
+                                            Remover foto atual
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
+
+
+                                <hr style="border-color:var(--ah-line);margin:1.5rem 0">
+                                <h2 class="ah-section-title mb-3" style="font-size:1.2rem">
+                                    Dados pessoais
+                                </h2>
+
+                                <?php if ($successData != ""): ?>
+                                    <div class="ah-form-success show mb-3" role="status">
+                                        <?php echo htmlspecialchars($successData); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if ($errorData != ""): ?>
+                                    <div class="ah-error show mb-3" role="alert">
+                                        <?php echo htmlspecialchars($errorData); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <form method="POST" action="profile.php" novalidate>
+                                    <input type="hidden" name="csrf"
+                                        value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                    <input type="hidden" name="acao" value="dados">
+
+                                    <div class="row g-3 mb-3">
+
+                                        <div class="col-md-6">
+                                            <div class="ah-form-group mb-0">
+                                                <label for="name">Nome completo</label>
+
+                                                <input class="ah-form-control" type="text" id="name" name="name"
+                                                    value="<?php echo htmlspecialchars($user["name"]); ?>"
+                                                    autocomplete="name">
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="ah-form-group mb-0">
+                                                <label for="email">Email da conta</label>
+
+                                                <input class="ah-form-control" type="email" id="email"
+                                                    value="<?php echo htmlspecialchars($user["email"]); ?>" disabled>
+                                            </div>
+                                        </div>
+
+                                    </div>
+
+                                    <button type="submit" class="btn btn-ah">
+                                        Guardar alterações
+                                    </button>
+                                </form>
+
+                            </div>
+
+
+                            <!-- SEGURANÇA / PASSWORD -->
+                            <div class="ah-booking mb-4">
+                                <h2 class="ah-section-title mb-2" style="font-size:1.45rem">
+                                    Alterar password
+                                </h2>
+
+                                <p class="mb-4" style="color:var(--ah-muted)">
+                                    Por segurança, a alteração de password é confirmada por email.
+                                    Enviaremos uma ligação válida durante 60 minutos para
+                                    <strong style="color:var(--ah-white)">
+                                        <?php echo htmlspecialchars($user["email"]); ?>
+                                    </strong>.
+                                </p>
+
+                                <?php if ($successPassword != ""): ?>
+                                    <div class="ah-form-success show mb-3" role="status">
+                                        <?php echo htmlspecialchars($successPassword); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if ($errorPassword != ""): ?>
+                                    <div class="ah-error show mb-3" role="alert">
+                                        <?php echo htmlspecialchars($errorPassword); ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <form method="POST" action="profile.php" novalidate>
+                                    <input type="hidden" name="csrf"
+                                        value="<?php echo htmlspecialchars($_SESSION["csrf"]); ?>">
+                                    <input type="hidden" name="acao" value="reset_email">
+
+                                    <button type="submit" class="btn btn-ah">
+                                        Enviar link para repor password
+                                    </button>
+                                </form>
+
+                            </div>
+
+                        </div>
                     </div>
-                </div>
 
                 </div>
 
@@ -711,4 +684,5 @@ require __DIR__ . "/../navbar.php";
         </section>
     </main>
 </body>
+
 </html>

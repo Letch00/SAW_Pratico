@@ -4,11 +4,12 @@ $isAuthenticated = isset($_SESSION["user_id"]);
 $isAdmin = $isAuthenticated && ($_SESSION["role"] ?? "") === "admin";
 $navInitial = mb_strtoupper(mb_substr($_SESSION["name"] ?? "U", 0, 1));
 
-
-if (!isset($navPhotoUrl)) {
-    $navPhotoUrl = "";
+// Se não vier do profile.php, vai buscar à sessão
+if (!isset($navPhotoUrl) || $navPhotoUrl === "") {
+    $navPhotoUrl = $_SESSION["photo_url"] ?? "";
 }
 ?>
+
 
 <header>
     <nav class="ah-nav" aria-label="Principal">
